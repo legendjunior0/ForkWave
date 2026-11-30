@@ -423,9 +423,8 @@ fun ModernLyricsPanel(
                             // drawn row â€” long rows wrap visually via Text
                             // soft-wrap on their own timestamp, never sliced
                             // into fabricated timed chunks.
-                            // Keep one word-sync mode for the entire track. Missing
-                            // syllable timings are estimated by the shared timing adapter.
-                            val isWordSynced = true
+                            val isWordSynced = targetState.isWordSynced ||
+                                remember(targetState.lines) { targetState.lines.any { it.hasSyllables } }
                             val isOverallRtl = remember(targetState.lines) {
                                 val meaningful = targetState.lines.filter { it.text.isNotBlank() && it.text != "â™ª" }
                                 if (meaningful.isEmpty()) false
@@ -505,8 +504,8 @@ fun ModernLyricsPanel(
                                     ) {
                                         Surface(
                                             shape = CircleShape,
-                                            color = Color(0xFF123E5C).copy(alpha = 0.88f),
-                                            contentColor = Color(0xFFD8F3FF),
+                                            color = liquidGlassContainerColor(Color.White.copy(alpha = 0.16f)),
+                                            contentColor = Color.White.copy(alpha = 0.92f),
                                         ) {
                                             Text(
                                                 text = syncLabel,
