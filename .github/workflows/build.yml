@@ -6,7 +6,6 @@ on:
     paths-ignore:
       - '**.md'
       - '**.yml'
-      - 'app/build.gradle.kts'
       - 'Screenshot/**'
   pull_request:
     branches: [ main, master ]
