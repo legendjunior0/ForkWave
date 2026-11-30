@@ -527,6 +527,7 @@ fun ModernLyricsPanel(
                                             lyricsStyle = lyricsStyle,
                                             lyricsOffsetMs = lyricsOffsetMs,
                                             subLines = visibleSubLines,
+                                            displayMode = displayMode,
                                             subReveal = { subReveal.value },
                                             onSeek = player::seekTo,
                                             modifier = Modifier
