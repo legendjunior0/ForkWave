@@ -505,8 +505,8 @@ fun ModernLyricsPanel(
                                     ) {
                                         Surface(
                                             shape = CircleShape,
-                                            color = liquidGlassContainerColor(Color.White.copy(alpha = 0.16f)),
-                                            contentColor = Color.White.copy(alpha = 0.92f),
+                                            color = Color(0xFF123E5C).copy(alpha = 0.88f),
+                                            contentColor = Color(0xFFD8F3FF),
                                         ) {
                                             Text(
                                                 text = syncLabel,
