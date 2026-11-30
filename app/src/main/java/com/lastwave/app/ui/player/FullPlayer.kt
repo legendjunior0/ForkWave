@@ -477,19 +477,33 @@ internal fun FullPlayer(
     var lyricsFullscreen by remember(currentTab) { mutableStateOf(false) }
     var lyricsControlsVisible by remember(currentTab) { mutableStateOf(true) }
     val view = LocalView.current
-    DisposableEffect(view, lyricsFullscreen) {
-        val fullscreenActive = lyricsFullscreen
+    // Player Lyrics hides the status bar even when the dedicated fullscreen
+    // control is off. The Lyrics tab's explicit fullscreen mode also hides nav.
+    val immersiveLyricsActive = lyricsFullscreen || playerLyricsActive
+    DisposableEffect(view, lyricsFullscreen, playerLyricsActive) {
+        val hideSystemBars = lyricsFullscreen
+        val hideStatusBar = playerLyricsActive
         val activity = generateSequence(view.context) { (it as? android.content.ContextWrapper)?.baseContext }
             .filterIsInstance<android.app.Activity>().firstOrNull()
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
         val previousBehavior = controller?.systemBarsBehavior
-        if (fullscreenActive) {
+        if (hideSystemBars || hideStatusBar) {
             controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller?.hide(WindowInsetsCompat.Type.systemBars())
+            val types = if (hideSystemBars) {
+                WindowInsetsCompat.Type.systemBars()
+            } else {
+                WindowInsetsCompat.Type.statusBars()
+            }
+            controller?.hide(types)
         }
         onDispose {
-            if (fullscreenActive) {
-                controller?.show(WindowInsetsCompat.Type.systemBars())
+            if (hideSystemBars || hideStatusBar) {
+                val types = if (hideSystemBars) {
+                    WindowInsetsCompat.Type.systemBars()
+                } else {
+                    WindowInsetsCompat.Type.statusBars()
+                }
+                controller?.show(types)
                 previousBehavior?.let { controller?.systemBarsBehavior = it }
             }
         }
@@ -963,8 +977,10 @@ internal fun FullPlayer(
                     )
                     val lyricsArtBlurModifier = Modifier.graphicsLayer {
                         val radius = 6.dp.toPx() * lyricsArtBlur.value
-                        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radius > 0.5f && heroBottomPx > heroTopPx) {
-                            lyricsAreaBlur(radius, heroTopPx, heroBottomPx, feather = 24.dp.toPx())
+                        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radius > 0.5f && heroBottomPx > 0f) {
+                            // Extend the feathered blur to the top edge too. The previous
+                            // heroTopPx start left the status/header region optically sharp.
+                            lyricsAreaBlur(radius, 0f, heroBottomPx, feather = 28.dp.toPx())
                         } else null
                     }
                     val isTallCanvas = remember(activeCanvas, canvasAspect, canvasGradientBlurEnabled) {

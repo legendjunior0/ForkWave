@@ -319,6 +319,12 @@ fun LyricsStyle.toThemeSpec(): LyricsThemeSpec = when (this) {
         romanizedFontStyle = FontStyle.Italic,
         activeFontWeight = FontWeight.SemiBold, inactiveFontWeight = FontWeight.Medium,
         lineHeightMultiplier = 1.36f, letterSpacing = 0.sp,
+        // Word-timed providers use the shared karaoke mask plus a restrained
+        // glow so the active handwritten word reads without washing out the line.
+        glowActiveWord = true,
+        wordGlowRadiusPx = 13f,
+        activeLineGlowRadiusPx = 7f,
+        activeWordGlowAlpha = 0.72f,
         wordGlideEffect = true, wordWobbleEffect = true,
         futureWordAlpha = 0.42f, passedWordAlpha = 1f,
         romanizedTextAlpha = 0.76f, translatedTextAlpha = 0.56f,
