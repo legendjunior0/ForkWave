@@ -479,7 +479,6 @@ internal fun FullPlayer(
     val view = LocalView.current
     // Player Lyrics hides the status bar even when the dedicated fullscreen
     // control is off. The Lyrics tab's explicit fullscreen mode also hides nav.
-    val immersiveLyricsActive = lyricsFullscreen || playerLyricsActive
     DisposableEffect(view, lyricsFullscreen, playerLyricsActive) {
         val hideSystemBars = lyricsFullscreen
         val hideStatusBar = playerLyricsActive
