@@ -290,37 +290,14 @@ private fun stagedVocal(
     fallbackText: String,
     isBackground: Boolean,
 ): StagedVocal? {
-    val authoredText = authored ?: fallbackText
-    var textForFallback = authoredText.replace(WHITESPACE, " ").trim()
-    if (isBackground) textForFallback = unwrapParens(textForFallback)
-    if (textForFallback.isEmpty()) return null
-
-    // Keep one stable word-sync renderer for every row. Providers that only
-    // timestamp whole lines get estimated per-word windows instead of making
-    // the list alternate between word and line content types mid-song.
-    val timed = units.filter { it.text.isNotBlank() }.ifEmpty {
-        val tokens = if (textForFallback.any { it.isWhitespace() }) {
-            textForFallback.split(WHITESPACE).filter(String::isNotBlank)
-        } else {
-            textForFallback.map(Char::toString)
-        }
-        if (tokens.isEmpty()) return null
-        val totalSpan = (endMs?.minus(startMs)?.takeIf { it > 0L }
-            ?: (tokens.size * 360L).coerceAtLeast(900L))
-        val unitSpan = (totalSpan / tokens.size).coerceAtLeast(1L)
-        var cursor = startMs
-        tokens.mapIndexed { index, token ->
-            val remaining = (startMs + totalSpan - cursor).coerceAtLeast(1L)
-            val span = if (index == tokens.lastIndex) remaining else minOf(unitSpan, remaining)
-            LyricSyllable(
-                timeMs = cursor,
-                durationMs = span,
-                text = token,
-                isBackground = isBackground,
-            ).also { cursor += span }
-        }
+    val timed = units.filter { it.text.isNotBlank() }
+    if (timed.isEmpty()) {
+        var text = fallbackText.replace(WHITESPACE, " ").trim()
+        if (isBackground) text = unwrapParens(text)
+        if (text.isEmpty()) return null
+        return StagedVocal(lineIndex, startMs, endMs, text, emptyList(), emptyList(), isRtlText(text))
     }
-    var parts = buildDisplayParts(authoredText, timed)
+    var parts = buildDisplayParts(authored, timed)
     if (isBackground) parts = unwrapParens(parts)
     val text = parts.joinToString("")
     if (text.isBlank()) return null
