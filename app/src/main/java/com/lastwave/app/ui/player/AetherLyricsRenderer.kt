@@ -1,6 +1,5 @@
 package com.lastwave.app.ui.player
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -19,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -51,7 +49,6 @@ internal fun AetherLyricsRenderer(
     subLines: List<String?>?,
     displayMode: LyricsDisplayMode,
     subReveal: () -> Float,
-    onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     darkBackground: Boolean = false,
 ) {
@@ -110,18 +107,6 @@ internal fun AetherLyricsRenderer(
         }
 
         if (lines.isNotEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(lines, lyricsOffsetMs) {
-                        detectTapGestures { tap ->
-                            val fraction = (tap.y / size.height.coerceAtLeast(1)).coerceIn(0f, 0.9999f)
-                            val index = (fraction * lines.size).toInt().coerceIn(lines.indices)
-                            onSeek(lines[index].timeMs)
-                        }
-                    },
-            )
-
             val activeIndex by remember(lines) {
                 derivedStateOf {
                     lines.indexOfLast { it.timeMs <= position.longValue }.coerceAtLeast(0)
