@@ -520,7 +520,7 @@ fun ModernLyricsPanel(
                                     if (lyricsStyle == LyricsStyle.CONSTELLATIONS || lyricsStyle == LyricsStyle.HANDWRITING) {
                                         AetherLyricsRenderer(
                                             lines = targetState.lines,
-                                            trackKey = state.current?.videoId ?: state.current?.mediaId.orEmpty(),
+                                            trackKey = state.current?.videoId ?: "${state.current?.artist.orEmpty()}|${state.current?.title.orEmpty()}",
                                             progressFlow = progressFlow,
                                             durationMs = state.durationMs,
                                             isPlaying = state.isPlaying,
