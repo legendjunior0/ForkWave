@@ -50,7 +50,7 @@ internal class LineScript(
 
         fun plain(lines: List<String>): LineScript {
             val phrases = lines.mapIndexedNotNull { i, text ->
-                val line = LyricLine(i * PLAIN_STEP_MS + PLAIN_STEP_MS, text)
+                val line = LyricLine(timeMs = i * PLAIN_STEP_MS + PLAIN_STEP_MS, text = text)
                 if (AetherWordTiming.words(line).isEmpty()) null
                 else phrase(i, line, line.timeMs + PLAIN_STEP_MS / 2)
             }
