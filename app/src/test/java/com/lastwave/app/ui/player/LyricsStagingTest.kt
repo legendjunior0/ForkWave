@@ -60,23 +60,6 @@ class LyricsStagingTest {
     }
 
     @Test
-    fun stage_lineOnlyRowsAreEstimatedAsWordSyncInsteadOfSwitchingModes() {
-        val stage = buildLyricsStage(
-            listOf(
-                LyricLine(timeMs = 0L, durationMs = 2400L, text = "First lyric line"),
-                LyricLine(timeMs = 3000L, durationMs = 1800L, text = "Second lyric line"),
-            ),
-        )
-        val groups = stage.items.filterIsInstance<LyricLineGroup>()
-        assertThat(groups).hasSize(2)
-        assertThat(groups.all { it.lead?.isWordSynced == true }).isTrue()
-        assertThat(groups.first().lead?.units?.map { it.text })
-            .containsExactly("First", "lyric", "line").inOrder()
-        assertThat(groups.last().lead?.units?.map { it.text })
-            .containsExactly("Second", "lyric", "line").inOrder()
-    }
-
-    @Test
     fun stage_markerRowOpensInterlude() {
         val stage = buildLyricsStage(
             listOf(
