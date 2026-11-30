@@ -6,7 +6,6 @@ on:
     paths-ignore:
       - '**.md'
       - 'Screenshot/**'
-      - '**.yml'
   pull_request:
     branches: [ main, master ]
     paths-ignore:
@@ -39,6 +38,26 @@ jobs:
 
       - name: Grant Gradle execute permission
         run: chmod +x gradlew
+
+      - name: Generate temporary CI-only release signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          STORE_PASS="$(openssl rand -hex 24)"
+          KEYSTORE="$RUNNER_TEMP/forkwave-test-release.jks"
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE" \
+            -storetype JKS \
+            -storepass "$STORE_PASS" \
+            -keypass "$STORE_PASS" \
+            -alias release_key \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            -dname "CN=ForkWave Temporary CI Test, OU=Build, O=ForkWave, C=IN"
+          echo "TEMP_SIGNING_KEY=$(base64 -w0 "$KEYSTORE")" >> "$GITHUB_ENV"
+          echo "TEMP_RELEASE_STORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+          echo "TEMP_RELEASE_KEY_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+          echo "TEMP_RELEASE_KEY_ALIAS=release_key" >> "$GITHUB_ENV"
+          echo "::notice::Generated an ephemeral signing identity for APK size testing only. Do not distribute this APK as an update."
 
       - name: Verify download, playback and scrobbler regressions
         run: >-
@@ -76,10 +95,10 @@ jobs:
           ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
           LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
           LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.ALIAS || secrets.RELEASE_KEY_ALIAS || 'release_key' }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY || env.TEMP_SIGNING_KEY }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD || env.TEMP_RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.ALIAS || secrets.RELEASE_KEY_ALIAS || env.TEMP_RELEASE_KEY_ALIAS || 'release_key' }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD || env.TEMP_RELEASE_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --stacktrace
 
       - name: Stage Final APK
