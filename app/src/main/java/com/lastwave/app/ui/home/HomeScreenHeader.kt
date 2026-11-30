@@ -9,7 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -247,24 +247,46 @@ fun ProfileAvatar(
     avatarUrl: String?,
     modifier: Modifier = Modifier,
     onSwipe: (Int) -> Unit = {},
+    onClick: () -> Unit = {},
 ) {
     Box(
         modifier = modifier
             .pointerInput(onSwipe) {
-                var accumulated = 0f
-                detectVerticalDragGestures(
-                    onVerticalDrag = { change, dragAmount ->
-                        accumulated += dragAmount
-                        if (kotlin.math.abs(accumulated) >= 44f) {
-                            onSwipe(if (accumulated < 0f) 1 else -1)
-                            accumulated = 0f
-                            change.consume()
-                        }
+                val threshold = 40.dp.toPx()
+                var accumulatedX = 0f
+                var accumulatedY = 0f
+                var switched = false
+                detectDragGestures(
+                    onDragStart = {
+                        accumulatedX = 0f
+                        accumulatedY = 0f
+                        switched = false
                     },
-                    onDragEnd = { accumulated = 0f },
-                    onDragCancel = { accumulated = 0f },
+                    onDrag = { change, dragAmount ->
+                        accumulatedX += dragAmount.x
+                        accumulatedY += dragAmount.y
+                        if (!switched && maxOf(kotlin.math.abs(accumulatedX), kotlin.math.abs(accumulatedY)) >= threshold) {
+                            val directionDelta = if (kotlin.math.abs(accumulatedX) >= kotlin.math.abs(accumulatedY)) {
+                                accumulatedX
+                            } else {
+                                accumulatedY
+                            }
+                            onSwipe(if (directionDelta < 0f) 1 else -1)
+                            switched = true
+                        }
+                        change.consume()
+                    },
+                    onDragEnd = {
+                        accumulatedX = 0f
+                        accumulatedY = 0f
+                    },
+                    onDragCancel = {
+                        accumulatedX = 0f
+                        accumulatedY = 0f
+                    },
                 )
             }
+            .clickable(onClick = onClick)
             .border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
             .padding(2.dp),
         contentAlignment = Alignment.Center,
