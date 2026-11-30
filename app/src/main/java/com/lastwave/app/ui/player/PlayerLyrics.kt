@@ -272,23 +272,39 @@ internal fun PlayerInlineLyrics(
                     CompositionLocalProvider(
                         LocalLayoutDirection provides if (isOverallRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                     ) {
-                        SyncedLyricsProgressHost(
-                            lines = target.lines,
-                            isOverallRtl = isOverallRtl,
-                            normalStyle = normalStyle,
-                            accompanimentStyle = accompanimentStyle,
-                            subLineStyle = subLineStyle,
-                            subLines = shownSubLines,
-                            subReveal = { subReveal.value },
-                            displayMode = displayMode,
-                            progressFlow = progressState,
-                            progressInitial = progressInitial,
-                            state = state,
-                            player = player,
-                            lyricsOffsetMs = lyricsOffsetMs,
-                            lyricsStyle = lyricsStyle,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        if (lyricsStyle == LyricsStyle.CONSTELLATIONS || lyricsStyle == LyricsStyle.HANDWRITING) {
+                            AetherLyricsRenderer(
+                                lines = target.lines,
+                                trackKey = track.videoId ?: "${track.artist}|${track.title}",
+                                progressFlow = progressState,
+                                durationMs = state.durationMs,
+                                isPlaying = state.isPlaying,
+                                lyricsStyle = lyricsStyle,
+                                lyricsOffsetMs = lyricsOffsetMs,
+                                subLines = shownSubLines,
+                                subReveal = { subReveal.value },
+                                onSeek = player::seekTo,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            SyncedLyricsProgressHost(
+                                lines = target.lines,
+                                isOverallRtl = isOverallRtl,
+                                normalStyle = normalStyle,
+                                accompanimentStyle = accompanimentStyle,
+                                subLineStyle = subLineStyle,
+                                subLines = shownSubLines,
+                                subReveal = { subReveal.value },
+                                displayMode = displayMode,
+                                progressFlow = progressState,
+                                progressInitial = progressInitial,
+                                state = state,
+                                player = player,
+                                lyricsOffsetMs = lyricsOffsetMs,
+                                lyricsStyle = lyricsStyle,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
                 !target.plainLyrics.isNullOrBlank() -> ModernPlainLyricsView(
