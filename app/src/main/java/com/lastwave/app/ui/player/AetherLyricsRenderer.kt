@@ -27,7 +27,7 @@ import com.lastwave.app.data.lyrics.LyricSyllable
 import com.lastwave.app.playback.PlaybackProgressState
 import com.lastwave.app.ui.theme.lyricsUnifiedFontFamily
 import kotlinx.coroutines.flow.StateFlow
-import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collect
 import com.lastwave.app.ui.player.aether.AetherConstellations
 import com.lastwave.app.ui.player.aetherline.ContinuousLine
 import com.lastwave.app.ui.player.aetherline.LineScript
