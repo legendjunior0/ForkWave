@@ -145,6 +145,6 @@ internal object AetherWordTiming {
             c in '\u0e00'..'\u0e7f' || c in '\u0e80'..'\u0eff' ||
             c in '\u1780'..'\u17ff' || c in '\u1000'..'\u109f'
 
-    private val SPACE_RUN = Regex("""\\s+""")
+    private val SPACE_RUN = Regex("""\s+""")
     private const val VOWELS = "aeiouyàáâãäåæèéêëìíîïòóôõöøùúûüýÿœ"
 }
