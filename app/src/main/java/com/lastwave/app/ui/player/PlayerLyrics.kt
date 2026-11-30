@@ -221,10 +221,8 @@ internal fun PlayerInlineLyrics(
             is LyricsUiState.Success -> when {
                 target.isInstrumental -> ModernEmptyLyricsView(isInstrumental = true, onRetry = onRetry)
                 target.isSynced && target.lines.isNotEmpty() -> {
-                    // Lock the display to one word-sync engine for the whole track.
-                    // AETHER/LastWave estimates missing word boundaries instead of
-                    // falling back to line-sync halfway through a song.
-                    val isWordSynced = true
+                    val isWordSynced = target.isWordSynced ||
+                        remember(target.lines) { target.lines.any { it.hasSyllables } }
                     val isOverallRtl = remember(target.lines) {
                         val meaningful = target.lines.filter { it.text.isNotBlank() && it.text != "♪" }
                         meaningful.isNotEmpty() && meaningful.count { it.isRtl } > meaningful.size / 2
