@@ -640,36 +640,6 @@ internal fun LyricGroupRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = if (group.stanzaGapAfter) LYRIC_STANZA_GAP else LYRIC_LINE_GAP)
-                .then(
-                    if (lyricsStyle == LyricsStyle.CONSTELLATIONS) {
-                        Modifier.drawBehind {
-                            val points = listOf(
-                                Offset(size.width * 0.08f, size.height * 0.30f),
-                                Offset(size.width * 0.27f, size.height * 0.76f),
-                                Offset(size.width * 0.49f, size.height * 0.18f),
-                                Offset(size.width * 0.72f, size.height * 0.68f),
-                                Offset(size.width * 0.91f, size.height * 0.28f),
-                            )
-                            val alpha = if (lit) 0.18f else 0.075f
-                            val starColor = Color.White.copy(alpha = alpha)
-                            listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4, 0 to 2, 2 to 4).forEach { (a, b) ->
-                                drawLine(
-                                    color = starColor.copy(alpha = alpha * 0.55f),
-                                    start = points[a],
-                                    end = points[b],
-                                    strokeWidth = 0.8.dp.toPx(),
-                                )
-                            }
-                            points.forEachIndexed { i, point ->
-                                drawCircle(
-                                    color = starColor,
-                                    radius = (if (i == 2) 2.2f else 1.5f).dp.toPx(),
-                                    center = point,
-                                )
-                            }
-                        }
-                    } else Modifier,
-                )
                 .then(collapseModifier)
                 .lyricsBlurEffect(animatedBlurRadius)
                 .graphicsLayer {
