@@ -47,6 +47,7 @@ internal fun AetherLyricsRenderer(
     lyricsStyle: LyricsStyle,
     lyricsOffsetMs: Long,
     subLines: List<String?>?,
+    displayMode: LyricsDisplayMode,
     subReveal: () -> Float,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -105,7 +106,12 @@ internal fun AetherLyricsRenderer(
                     lines.indexOfLast { it.timeMs <= position.longValue }.coerceAtLeast(0)
                 }
             }
-            val translated = subLines?.getOrNull(activeIndex)?.takeIf { it.isNotBlank() }
+            val translated = when (displayMode) {
+                LyricsDisplayMode.Original -> null
+                LyricsDisplayMode.Translated -> subLines?.getOrNull(activeIndex)
+                LyricsDisplayMode.Romanized -> subLines?.getOrNull(activeIndex)
+                    ?: lines.getOrNull(activeIndex)?.transliteration
+            }?.takeIf { it.isNotBlank() }
             if (translated != null) {
                 Text(
                     text = translated,
