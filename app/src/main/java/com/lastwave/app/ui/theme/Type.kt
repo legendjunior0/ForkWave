@@ -72,6 +72,7 @@ private fun lyricsFamilyWithWeights(
     extraBoldWeight: Float,
     width: Float = 100f,
     opticalSize: Float,
+    slant: Float = 0f,
 ): FontFamily = FontFamily(
     Font(
         R.font.google_sans_flex,
@@ -81,6 +82,7 @@ private fun lyricsFamilyWithWeights(
             FontVariation.width(width),
             FontVariation.Setting("ROND", 0f),
             FontVariation.Setting("opsz", opticalSize),
+            FontVariation.Setting("slnt", slant),
         ),
     ),
     Font(
@@ -91,6 +93,7 @@ private fun lyricsFamilyWithWeights(
             FontVariation.width(width),
             FontVariation.Setting("ROND", 0f),
             FontVariation.Setting("opsz", opticalSize),
+            FontVariation.Setting("slnt", slant),
         ),
     ),
     Font(
@@ -101,6 +104,7 @@ private fun lyricsFamilyWithWeights(
             FontVariation.width(width),
             FontVariation.Setting("ROND", 0f),
             FontVariation.Setting("opsz", opticalSize),
+            FontVariation.Setting("slnt", slant),
         ),
     ),
     Font(
@@ -111,6 +115,7 @@ private fun lyricsFamilyWithWeights(
             FontVariation.width(width),
             FontVariation.Setting("ROND", 0f),
             FontVariation.Setting("opsz", opticalSize),
+            FontVariation.Setting("slnt", slant),
         ),
     ),
     Font(
@@ -121,9 +126,23 @@ private fun lyricsFamilyWithWeights(
             FontVariation.width(width),
             FontVariation.Setting("ROND", 0f),
             FontVariation.Setting("opsz", opticalSize),
+            FontVariation.Setting("slnt", slant),
         ),
     ),
 )
+
+/**
+ * One bundled lyric face for lead, backing and romanized text.
+ * Italic uses Google Sans Flex's actual slant axis.
+ */
+private val LyricsUnifiedFontFamily: FontFamily = lyricsFamilyWithWeights(
+    boldWeight = 740f, extraBoldWeight = 840f, width = 98f, opticalSize = 36f,
+)
+private val LyricsUnifiedItalicFontFamily: FontFamily = lyricsFamilyWithWeights(
+    boldWeight = 650f, extraBoldWeight = 760f, width = 98f, opticalSize = 22f, slant = -8f,
+)
+fun lyricsUnifiedFontFamily(italic: Boolean = false): FontFamily =
+    if (italic) LyricsUnifiedItalicFontFamily else LyricsUnifiedFontFamily
 
 private val LyricsLeadFontFamily: FontFamily = lyricsFamilyWithWeights(boldWeight = 760f, extraBoldWeight = 850f, width = 100f, opticalSize = 40f)
 private val LyricsBackingFontFamily: FontFamily = lyricsFamilyWithWeights(boldWeight = 700f, extraBoldWeight = 780f, width = 100f, opticalSize = 24f)

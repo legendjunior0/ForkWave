@@ -443,8 +443,8 @@ internal fun FullPlayer(
     // carries the Animated Album Canvas toggle. The ViewModel nulls canvasState
     // asynchronously, so without this a disabled toggle still paints one frame of
     // motion artwork over the cover.
-    val activeCanvas = remember(canvas, canvasFullBleedEnabled, canvasEnabled) {
-        if (!canvasEnabled) {
+    val activeCanvas = remember(canvas, canvasFullBleedEnabled, canvasEnabled, isLandscape) {
+        if (!canvasEnabled || isLandscape) {
             null
         } else {
             val tall = canvas?.tallUrl
@@ -465,6 +465,9 @@ internal fun FullPlayer(
     // the same pixels. A disposed canvas reports 0, so the hero returns the
     // moment a track without a canvas starts.
     var canvasCover by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isLandscape) {
+        if (isLandscape) canvasCover = 0f
+    }
     val playerLyricsUi = rememberPlayerLyricsUiState(
         trackKey = track.videoId ?: "${track.artist}|${track.title}",
         lyricsState = lyricsState,
@@ -1073,12 +1076,7 @@ internal fun FullPlayer(
                 // Player Lyrics puts white text over the art: a scrim keeps it
                 // legible without hiding what plays behind. Read only in draw.
                 val playerLyricsScrim = animateFloatAsState(
-                    targetValue = when {
-                        !playerLyricsActive || currentTab != FullPlayerTab.NOW_PLAYING -> 0f
-                        // A moving canvas behind text needs a little more than a still cover.
-                        showFullBleed -> if (activeCanvas != null) 0.58f else 0.5f
-                        else -> 0.2f
-                    },
+                    targetValue = 0f,
                     animationSpec = tween(320),
                     label = "playerLyricsScrim",
                 )
@@ -1089,33 +1087,7 @@ internal fun FullPlayer(
                 // 3-stop vertical gradient of the extracted album art colors (0.88, 0.76, 0.96 alpha),
                 // subtle 18% black dim, and a 28% bottom scrim.
                 if (lyricsVeil > 0.01f) {
-                    val colors = remember(ambientColor, ambientCompanion, ambientDeep) {
-                        listOf(ambientColor, ambientCompanion, ambientDeep)
-                    }
-                    val appleMusicBackgroundBrush = remember(colors) {
-                        Brush.verticalGradient(
-                            listOf(
-                                colors.getOrElse(0) { AppleMusicFallbackGradient[0] }.copy(alpha = 0.88f),
-                                colors.getOrElse(1) { AppleMusicFallbackGradient[1] }.copy(alpha = 0.76f),
-                                colors.getOrElse(2) { AppleMusicFallbackGradient[2] }.copy(alpha = 0.96f),
-                            ),
-                        )
-                    }
-                    val appleMusicBottomScrim = remember {
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.28f),
-                            ),
-                        )
-                    }
-
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = lyricsVeil }) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(AppleMusicFallbackGradient.last())
-                        )
                         PlayerArtwork(
                             track = track,
                             modifier = Modifier
@@ -1123,7 +1095,7 @@ internal fun FullPlayer(
                                 .graphicsLayer {
                                     scaleX = 1.35f
                                     scaleY = 1.35f
-                                    alpha = 0.62f
+                                    alpha = 0.82f
                                 }
                                 .then(
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1139,21 +1111,6 @@ internal fun FullPlayer(
                             } else {
                                 emptyList()
                             },
-                        )
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(appleMusicBackgroundBrush)
-                        )
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.18f))
-                        )
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(appleMusicBottomScrim)
                         )
                     }
                 }
@@ -1406,7 +1363,7 @@ internal fun FullPlayer(
                                         track = track,
                                         state = state,
                                         player = player,
-                                        canvas = if (showSleeveCanvas) activeCanvas ?: canvas else null,
+                                        canvas = if (!isLandscape && showSleeveCanvas) activeCanvas ?: canvas else null,
                                         resolvedArtworkUrl = resolvedAmbientUrl,
                                         onDoubleTapLike = onDoubleTapLike,
                                         shownDismissY = shownDismissY,

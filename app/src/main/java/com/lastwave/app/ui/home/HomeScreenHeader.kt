@@ -3,11 +3,13 @@ package com.lastwave.app.ui.home
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -241,9 +243,28 @@ internal fun formatTimer(totalSeconds: Long): String {
 }
 
 @Composable
-fun ProfileAvatar(avatarUrl: String?, modifier: Modifier = Modifier) {
+fun ProfileAvatar(
+    avatarUrl: String?,
+    modifier: Modifier = Modifier,
+    onSwipe: (Int) -> Unit = {},
+) {
     Box(
         modifier = modifier
+            .pointerInput(onSwipe) {
+                var accumulated = 0f
+                detectVerticalDragGestures(
+                    onVerticalDrag = { change, dragAmount ->
+                        accumulated += dragAmount
+                        if (kotlin.math.abs(accumulated) >= 44f) {
+                            onSwipe(if (accumulated < 0f) 1 else -1)
+                            accumulated = 0f
+                            change.consume()
+                        }
+                    },
+                    onDragEnd = { accumulated = 0f },
+                    onDragCancel = { accumulated = 0f },
+                )
+            }
             .border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
             .padding(2.dp),
         contentAlignment = Alignment.Center,

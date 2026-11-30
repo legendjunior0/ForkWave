@@ -133,6 +133,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
@@ -990,9 +991,11 @@ internal fun LyricSubLine(
         } else {
             if (isActive) 0.82f else 0.45f
         }
-        val baseStyle = if (themeSpec?.romanizedFontStyle != null) {
-            style.copy(fontStyle = themeSpec.romanizedFontStyle)
-        } else style
+        val baseStyle = style.copy(
+            fontFamily = themeSpec?.romanizedFontFamily
+                ?: com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+            fontStyle = themeSpec?.romanizedFontStyle ?: FontStyle.Italic,
+        )
         val resolvedStyle = when {
             themeSpec?.subLineScaleMultiplier != null && parentStyle?.fontSize?.isSpecified == true -> {
                 val size = parentStyle.fontSize * themeSpec.subLineScaleMultiplier

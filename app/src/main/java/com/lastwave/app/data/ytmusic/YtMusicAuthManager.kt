@@ -117,6 +117,28 @@ class YtMusicAuthManager @Inject constructor(
         )
     }
 
+    /** Select another channel within the current signed-in YouTube session. */
+    suspend fun selectChannel(option: com.lastwave.app.data.music.YtChannelOption) {
+        val current = connection.value
+        if (!current.isConnected) return
+        _connection.value = current.copy(
+            accountName = option.accountName,
+            channelHandle = option.channelHandle,
+            photoUrl = option.photoUrl,
+            onBehalfOfUser = option.channelId,
+            authUserIndex = option.authUserIndex,
+            pageId = option.pageId,
+        )
+        preferences.saveChannelSelection(
+            onBehalfOfUser = option.channelId,
+            authUserIndex = option.authUserIndex,
+            accountName = option.accountName,
+            channelHandle = option.channelHandle,
+            photoUrl = option.photoUrl,
+            pageId = option.pageId,
+        )
+    }
+
     /** Clears cookies + identity AND the local→remote mapping table, and
      *  wipes the WebView's own cookie jar so a later sign-in can never
      *  auto-capture the previous account's stale session. */

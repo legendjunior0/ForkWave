@@ -181,10 +181,32 @@ class MainShellViewModel @Inject constructor(
     val appUpdateManager: com.lastwave.app.data.update.AppUpdateManager,
     val ytAuthManager: com.lastwave.app.data.ytmusic.YtMusicAuthManager,
     val settingsPreferences: com.lastwave.app.data.local.SettingsPreferences,
+    private val innerTube: com.lastwave.app.data.music.InnerTubeMusicApi,
 ) : ViewModel() {
     val updateInfo = appUpdateManager.updateInfo
     val ytConnection = ytAuthManager.connection
     val settings = settingsPreferences.settings
+    private val _accountCycle = kotlinx.coroutines.flow.MutableStateFlow<List<com.lastwave.app.data.music.YtChannelOption>>(emptyList())
+
+    fun cycleYouTubeAccount(direction: Int) {
+        viewModelScope.launch {
+            val options = _accountCycle.value.ifEmpty {
+                innerTube.fetchAvailableChannels().also { _accountCycle.value = it }
+            }
+            if (options.size < 2) return@launch
+            val current = ytAuthManager.connection.value
+            val index = options.indexOfFirst {
+                it.pageId == current.pageId &&
+                    it.channelId == current.onBehalfOfUser &&
+                    it.authUserIndex == current.authUserIndex
+            }.let { if (it < 0) 0 else it }
+            val nextIndex = (index + direction).mod(options.size)
+            ytAuthManager.selectChannel(options[nextIndex])
+            _accountCycle.value = options.mapIndexed { i, option ->
+                option.copy(isActive = i == nextIndex)
+            }
+        }
+    }
 
     fun dismissUpdate(version: String) {
         appUpdateManager.dismissUpdate(version)
@@ -478,6 +500,7 @@ fun MainShell(
                             onOpenFriends = onOpenFriends,
                             onOpenDownloads = onOpenDownloads,
                             avatarUrl = ytConnection.photoUrl.takeIf { ytConnection.isConnected },
+                            onCycleYouTubeAccount = mainShellViewModel::cycleYouTubeAccount,
                         )
                         MainTab.PLAYLISTS -> PlaylistScreen(
                             onOpenPlaylist = onOpenPlaylist,

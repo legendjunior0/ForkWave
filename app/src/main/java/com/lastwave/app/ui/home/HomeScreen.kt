@@ -169,6 +169,7 @@ fun HomeScreen(
     onOpenFriends: () -> Unit,
     onOpenDownloads: () -> Unit = {},
     avatarUrl: String? = null,
+    onCycleYouTubeAccount: (Int) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
     artistAlbumNavigator: com.lastwave.app.ui.navigation.ArtistAlbumNavigator = hiltViewModel<ArtistAlbumNavBridgeHome>().navigator,
 ) {
@@ -194,7 +195,11 @@ fun HomeScreen(
                     HeaderActionIcon(Icons.Rounded.Search, "Search", onOpenSearch)
                     IconButton(onClick = onOpenSettings) {
                         val displayAvatar = uiState.stats?.avatarUrl ?: avatarUrl
-                        ProfileAvatar(avatarUrl = displayAvatar, modifier = Modifier.size(38.dp))
+                        ProfileAvatar(
+                            avatarUrl = displayAvatar,
+                            modifier = Modifier.size(38.dp),
+                            onSwipe = onCycleYouTubeAccount,
+                        )
                     }
                 },
             )

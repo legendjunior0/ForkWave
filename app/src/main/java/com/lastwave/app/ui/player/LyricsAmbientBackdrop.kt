@@ -425,9 +425,6 @@ internal fun LyricsDynamicAmbientBackdrop(
             .fillMaxSize()
             .graphicsLayer { alpha = lyricsBackdropAlpha }
     ) {
-        // Dark scrim underlay to protect contrast and eliminate visibility issues
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.36f)))
-
         // Primary, Secondary, and Deep anchor orbs drawn in drawBehind with identical visuals
         Box(
             Modifier
