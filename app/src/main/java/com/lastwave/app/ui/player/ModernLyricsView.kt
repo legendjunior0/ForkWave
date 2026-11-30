@@ -517,25 +517,43 @@ fun ModernLyricsPanel(
                                             )
                                         }
                                     }
-                                    SyncedLyricsProgressHost(
-                                        lines = targetState.lines,
-                                        isOverallRtl = isOverallRtl,
-                                        normalStyle = karaokeNormalStyle,
-                                        accompanimentStyle = karaokeAccompanimentStyle,
-                                        subLineStyle = subLineStyle,
-                                        subLines = visibleSubLines,
-                                        subReveal = { subReveal.value },
-                                        displayMode = displayMode,
-                                        progressFlow = progressFlow,
-                                        progressInitial = progressInitial,
-                                        state = state,
-                                        player = player,
-                                        lyricsOffsetMs = lyricsOffsetMs,
-                                        lyricsStyle = lyricsStyle,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth(),
-                                    )
+                                    if (lyricsStyle == LyricsStyle.CONSTELLATIONS || lyricsStyle == LyricsStyle.HANDWRITING) {
+                                        AetherLyricsRenderer(
+                                            lines = targetState.lines,
+                                            trackKey = state.current?.videoId ?: state.current?.mediaId.orEmpty(),
+                                            progressFlow = progressFlow,
+                                            durationMs = state.durationMs,
+                                            isPlaying = state.isPlaying,
+                                            lyricsStyle = lyricsStyle,
+                                            lyricsOffsetMs = lyricsOffsetMs,
+                                            subLines = visibleSubLines,
+                                            subReveal = { subReveal.value },
+                                            onSeek = player::seekTo,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth(),
+                                        )
+                                    } else {
+                                        SyncedLyricsProgressHost(
+                                            lines = targetState.lines,
+                                            isOverallRtl = isOverallRtl,
+                                            normalStyle = karaokeNormalStyle,
+                                            accompanimentStyle = karaokeAccompanimentStyle,
+                                            subLineStyle = subLineStyle,
+                                            subLines = visibleSubLines,
+                                            subReveal = { subReveal.value },
+                                            displayMode = displayMode,
+                                            progressFlow = progressFlow,
+                                            progressInitial = progressInitial,
+                                            state = state,
+                                            player = player,
+                                            lyricsOffsetMs = lyricsOffsetMs,
+                                            lyricsStyle = lyricsStyle,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth(),
+                                        )
+                                    }
                                 }
                             }
                         } else if (!targetState.plainLyrics.isNullOrBlank()) {
