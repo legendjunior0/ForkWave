@@ -282,6 +282,7 @@ internal fun PlayerInlineLyrics(
                                 lyricsStyle = lyricsStyle,
                                 lyricsOffsetMs = lyricsOffsetMs,
                                 subLines = shownSubLines,
+                                displayMode = displayMode,
                                 subReveal = { subReveal.value },
                                 onSeek = player::seekTo,
                                 modifier = Modifier.fillMaxSize(),
