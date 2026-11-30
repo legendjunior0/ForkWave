@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -251,6 +251,7 @@ fun ProfileAvatar(
 ) {
     Box(
         modifier = modifier
+            .combinedClickable(onClick = onClick)
             .pointerInput(onSwipe) {
                 val threshold = 40.dp.toPx()
                 var accumulatedX = 0f
@@ -274,7 +275,7 @@ fun ProfileAvatar(
                             onSwipe(if (directionDelta < 0f) 1 else -1)
                             switched = true
                         }
-                        change.consume()
+                        if (switched) change.consume()
                     },
                     onDragEnd = {
                         accumulatedX = 0f
@@ -286,7 +287,6 @@ fun ProfileAvatar(
                     },
                 )
             }
-            .clickable(onClick = onClick)
             .border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
             .padding(2.dp),
         contentAlignment = Alignment.Center,
