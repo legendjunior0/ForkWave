@@ -95,7 +95,7 @@ class JioSaavnService @Inject constructor(
                         else -> "audio/mp4"
                     }
                     val tier = when {
-                        best.bitrateKbps != null && best.bitrateKbps <= LosslessMusicApi.QUALITY_DATA_SAVER_KBPS -> LosslessMusicApi.QUALITY_DATA_SAVER
+                        best.bitrateKbps != null && best.bitrateKbps <= DATA_SAVER_MAX_KBPS -> LosslessMusicApi.QUALITY_DATA_SAVER
                         best.bitrateKbps != null -> LosslessMusicApi.QUALITY_MP3_320
                         else -> null
                     }
@@ -268,8 +268,8 @@ class JioSaavnService @Inject constructor(
         val originalKbps = match.groupValues[1].toInt()
         val extension = match.groupValues[2]
         val targetKbps = when {
-            maxBitrateKbps != null && maxBitrateKbps <= LosslessMusicApi.QUALITY_DATA_SAVER_KBPS ->
-                minOf(originalKbps, LosslessMusicApi.QUALITY_DATA_SAVER_KBPS)
+            maxBitrateKbps != null && maxBitrateKbps <= DATA_SAVER_MAX_KBPS ->
+                minOf(originalKbps, DATA_SAVER_MAX_KBPS)
             supports320 -> 320
             else -> originalKbps
         }
@@ -287,6 +287,7 @@ class JioSaavnService @Inject constructor(
         const val DES_KEY = "38346591"
         const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
         const val MIN_MATCH_SCORE = 0.62
+        const val DATA_SAVER_MAX_KBPS = 96
         val RENDITION_REGEX = Regex("_(48|96|160|320)\\.(mp4|aac|mp3)(?=[?#]|$)", RegexOption.IGNORE_CASE)
     }
 }
