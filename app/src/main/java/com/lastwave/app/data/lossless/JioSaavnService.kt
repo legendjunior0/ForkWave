@@ -2,13 +2,13 @@ package com.lastwave.app.data.lossless
 
 import android.util.Base64
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
@@ -87,7 +87,11 @@ internal object JioSaavnService {
                         }
                     }.sortedByDescending { it.explicit }
                 }
-            }.onFailure { Log.w(TAG, "Search failed: ${it.message}") }.getOrDefault(emptyList())
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                Log.w(TAG, "Search failed: ${error.message}")
+                emptyList()
+            }
         }
 
     suspend fun getStreamUrl(client: OkHttpClient, songId: String): JioSaavnStream? =
@@ -115,7 +119,11 @@ internal object JioSaavnService {
                     val decrypted = decryptUrl(raw.encryptedMediaUrl)
                     selectBestStream(decrypted, raw.supports320)
                 }
-            }.onFailure { Log.w(TAG, "Stream lookup failed: ${it.message}") }.getOrNull()
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                Log.w(TAG, "Stream lookup failed: ${error.message}")
+                null
+            }
         }
 
     private fun parseTrack(item: JSONObject): JioSaavnTrack? {
