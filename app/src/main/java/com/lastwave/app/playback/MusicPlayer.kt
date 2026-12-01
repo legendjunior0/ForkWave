@@ -4587,7 +4587,8 @@ class MusicPlayer @Inject constructor(
             val misc = latestPlaybackSettings
             val quality = selectedStreamingQuality(misc)
             val wantProvider = misc.preferLosslessStreaming &&
-                quality != LosslessMusicApi.QUALITY_YOUTUBE && !losslessMusicApi.isCoolingDown
+                quality != LosslessMusicApi.QUALITY_YOUTUBE &&
+                (!losslessMusicApi.isCoolingDown || misc.jioSaavnEnabled)
             val preloadScope = this
             // These are read and written only on Main. A higher-quality, ready
             // result can replace the fallback while the item is still upcoming.
@@ -6549,7 +6550,7 @@ class MusicPlayer @Inject constructor(
         val canPromote = claimPlayback && _state.value.current?.mediaIdKey() == track.mediaIdKey()
         val preparedProvider = prepared?.takeIf { it.youtubeCandidate == null }
         val addonMatched = AddonTrackMatched()
-        val provider = if (wantProvider && (preparedProvider != null || !losslessMusicApi.isCoolingDown)) {
+        val provider = if (wantProvider && (preparedProvider != null || !losslessMusicApi.isCoolingDown || miscSnapshot.jioSaavnEnabled)) {
             val resolveScope = if (canPromote) applicationScope else this
             resolveScope.async(Dispatchers.IO + addonMatched, start = CoroutineStart.LAZY) {
                 preparedProvider ?: try {
