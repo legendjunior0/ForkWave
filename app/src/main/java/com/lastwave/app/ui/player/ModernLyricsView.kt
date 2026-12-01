@@ -526,6 +526,7 @@ fun ModernLyricsPanel(
                                             isPlaying = state.isPlaying,
                                             lyricsStyle = lyricsStyle,
                                             lyricsOffsetMs = lyricsOffsetMs,
+                                            fontScale = effectiveFontScale,
                                             subLines = visibleSubLines,
                                             displayMode = displayMode,
                                             subReveal = { subReveal.value },
