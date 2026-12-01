@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.transform.Transformation
 import coil.request.ImageRequest
 import com.lastwave.app.data.artwork.ArtworkNormalizer
 
@@ -40,6 +41,7 @@ fun StaticArtworkHero(
     bottomFade: Float = 0.42f,
     contentScale: ContentScale = ContentScale.Crop,
     alignment: Alignment = Alignment.TopCenter,
+    transformations: List<Transformation> = emptyList(),
 ) {
     val context = LocalContext.current
 
@@ -54,11 +56,14 @@ fun StaticArtworkHero(
 
     if (displayUrl.isNullOrBlank()) return
 
-    val model = remember(displayUrl, context) {
+    val model = remember(displayUrl, context, transformations) {
         ImageRequest.Builder(context)
             .data(displayUrl)
             .crossfade(350)
-            .allowHardware(true)
+            // Software transforms (used by the Android 11 fallback blur) cannot
+            // operate on immutable hardware bitmaps.
+            .allowHardware(transformations.isEmpty())
+            .transformations(transformations)
             .build()
     }
 
