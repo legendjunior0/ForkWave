@@ -2160,8 +2160,6 @@ internal fun FullPlayer(
     if (showAutoEq) {
         com.lastwave.app.ui.settings.autoeq.AutoEqDialog(onDismiss = { showAutoEq = false })
     }
-}
-}
 
 /** Blurs only the [top, bottom] band, feathered inside its edges, over the
  *  sharp source. One layer, so a canvas TextureView still plays under it. */
@@ -2213,27 +2211,3 @@ private fun Modifier.playerCardEdgeFade(): Modifier =
             )
         }
 }
-
-/** Blurs only the [top, bottom] band, feathered inside its edges, over the
- *  sharp source. One layer, so a canvas TextureView still plays under it. */
-@androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
-private fun lyricsAreaBlur(radius: Float, top: Float, bottom: Float, feather: Float): androidx.compose.ui.graphics.RenderEffect {
-    val edge = (feather / (bottom - top)).coerceAtMost(0.5f)
-    val band = android.graphics.RenderEffect.createShaderEffect(
-        android.graphics.LinearGradient(
-            0f, top, 0f, bottom,
-            intArrayOf(0, android.graphics.Color.BLACK, android.graphics.Color.BLACK, 0),
-            floatArrayOf(0f, edge, 1f - edge, 1f),
-            android.graphics.Shader.TileMode.CLAMP,
-        ),
-    )
-    val blur = android.graphics.RenderEffect.createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)
-    val blurredBand = android.graphics.RenderEffect.createBlendModeEffect(blur, band, android.graphics.BlendMode.DST_IN)
-    // A zero offset is the untouched source: the sharp art around the band.
-    val sharp = android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
-    return android.graphics.RenderEffect.createBlendModeEffect(sharp, blurredBand, android.graphics.BlendMode.SRC_OVER)
-        .asComposeRenderEffect()
-}
-
-
-/** Blurs a broad band on all four edges while keeping the artwork/video centre sharp. */
