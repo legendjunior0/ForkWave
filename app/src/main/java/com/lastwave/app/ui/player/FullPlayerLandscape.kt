@@ -61,7 +61,6 @@ import androidx.compose.ui.graphics.lerp
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Outline
@@ -594,6 +593,7 @@ internal fun LandscapeArtworkPane(
     var lastLikeTapTimestamp by remember { mutableLongStateOf(0L) }
     var seekResetJob by remember { mutableStateOf<Job?>(null) }
     val coroutineScope = rememberCoroutineScope()
+
     Box(modifier.fillMaxHeight().clipToBounds()) {
         Box(
             modifier = Modifier
@@ -702,74 +702,26 @@ internal fun LandscapeArtworkPane(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            // Keep swipe motion on the visible art; the backdrop stays still.
+                            // A hint of the swipe under the finger; the art itself stays put.
                             translationX = shownArtworkX * 0.35f
                             compositingStrategy = CompositingStrategy.Offscreen
                         }
                         .drawWithContent {
                             drawContent()
-                            // Feather all four edges to reveal the existing blurred
-                            // artwork layer underneath, including the top/notch edge.
+                            // Fade to transparent rather than to a colour: the real
+                            // player background shows through, so the blend is exact.
                             drawRect(
                                 Brush.horizontalGradient(
                                     0f to Color.Transparent,
-                                    0.10f to Color.Black,
+                                    0.14f to Color.Black,
                                     0.58f to Color.Black,
                                     1f to Color.Transparent,
                                 ),
                                 blendMode = BlendMode.DstIn,
                             )
+                            // Same for the top and bottom, so the pane has no hard edges or corners.
                             drawRect(
-                                Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    0.12f to Color.Black,
-                                    0.88f to Color.Black,
-                                    1f to Color.Transparent,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        },
-                ) {
-                    LandscapeArtworkContent(
-                        track = track,
-                        state = state,
-                        player = player,
-                        canvas = canvas,
-                        resolvedArtworkUrl = resolvedArtworkUrl,
-                        isVideoActive = isVideoActive,
-                        pausedForTransition = shownDismissY > 1f,
-                        onCloseVideo = onCloseVideo,
-                        onEnterFullscreen = onEnterFullscreen,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            // Keep swipe motion on the visible art; the backdrop stays still.
-                            translationX = shownArtworkX * 0.35f
-                            compositingStrategy = CompositingStrategy.Offscreen
-                        }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                Brush.horizontalGradient(
-                                    0f to Color.Transparent,
-                                    0.10f to Color.Black,
-                                    0.58f to Color.Black,
-                                    1f to Color.Transparent,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                            drawRect(
-                                Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    0.12f to Color.Black,
-                                    0.88f to Color.Black,
-                                    1f to Color.Transparent,
-                                ),
+                                Brush.verticalGradient(0f to Color.Transparent, 0.12f to Color.Black, 0.88f to Color.Black, 1f to Color.Transparent),
                                 blendMode = BlendMode.DstIn,
                             )
                         },
