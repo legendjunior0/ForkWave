@@ -92,6 +92,7 @@ import com.lastwave.app.data.music.YOUTUBE_WEB_USER_AGENT
 import com.lastwave.app.data.lossless.AddonTrackMatched
 import com.lastwave.app.data.lossless.LosslessAudioStream
 import com.lastwave.app.data.lossless.LosslessMusicApi
+import com.lastwave.app.data.jiosaavn.JioSaavnService
 import com.lastwave.app.data.network.NetworkMonitor
 import com.lastwave.app.data.playlist.PlaylistRepository
 import com.lastwave.app.data.plugin.ModuleDrmFactory
@@ -171,6 +172,7 @@ class MusicPlayer @Inject constructor(
     internal val innerTube: InnerTubeMusicApi,
     internal val recommendationRepository: RecommendationRepository,
     internal val losslessMusicApi: LosslessMusicApi,
+    private val jioSaavnService: JioSaavnService,
     internal val moduleDrmFactory: ModuleDrmFactory,
     internal val moduleManager: com.lastwave.app.data.plugin.ModuleManager,
     internal val offlineLicense: com.lastwave.app.data.plugin.ModuleOfflineLicense,
@@ -6830,19 +6832,20 @@ class MusicPlayer @Inject constructor(
     ): ResolvedStream? {
         val atmosSupported = isSpatialAudioSupportedOnDevice()
         val effectiveQuality = effectiveLosslessQuality(misc, requestedQuality)
-        val stream = losslessMusicApi.resolveStream(
+        var stream = losslessMusicApi.resolveStream(
             title = track.title,
             artist = track.artist,
             expectedDurationSeconds = expectedDurationSeconds,
             expectedAlbum = track.album,
             preferredQuality = effectiveQuality,
             excludedUrls = excludedLosslessUrls,
-        ) ?: if (effectiveQuality == LosslessMusicApi.QUALITY_DOLBY_ATMOS) {
+        )
+        if (stream == null && effectiveQuality == LosslessMusicApi.QUALITY_DOLBY_ATMOS) {
             android.util.Log.i(
                 "MusicPlayer",
                 "[LOSSLESS] Atmos resolve returned null for '${track.title}'; trying stereo hi-res fallback",
             )
-            losslessMusicApi.resolveStream(
+            stream = losslessMusicApi.resolveStream(
                 title = track.title,
                 artist = track.artist,
                 expectedDurationSeconds = expectedDurationSeconds,
@@ -6850,9 +6853,42 @@ class MusicPlayer @Inject constructor(
                 preferredQuality = LosslessMusicApi.QUALITY_MAX_HI_RES,
                 excludedUrls = excludedLosslessUrls,
             )
-        } else {
-            null
-        } ?: return null
+        }
+
+        // Native catalogue fallback comes after configured provider modules/addons
+        // and before the existing YouTube fallback. It is opt-in and never labels
+        // a lossy JioSaavn stream as lossless.
+        if (stream == null && misc.jioSaavnEnabled) {
+            val saavn = jioSaavnService.resolveStream(
+                title = track.title,
+                artist = track.artist,
+                expectedDurationSeconds = expectedDurationSeconds
+                    ?: track.durationMs?.div(1_000L)?.toInt(),
+                expectedAlbum = track.album,
+                maxBitrateKbps = if (effectiveQuality == LosslessMusicApi.QUALITY_DATA_SAVER) 96 else null,
+                excludedUrls = excludedLosslessUrls,
+            )
+            if (saavn != null) {
+                android.util.Log.i(
+                    "MusicPlayer",
+                    "[JIOSAAVN] matched '${track.title}' at ${saavn.bitrateKbps?.let { "$it kbps" } ?: "unknown bitrate"}",
+                )
+                return ResolvedStream(
+                    url = saavn.url,
+                    mimeType = saavn.mimeType,
+                    bitrateKbps = saavn.bitrateKbps,
+                    audioCodec = saavn.bitrateKbps?.let { "$it kbps" } ?: "JioSaavn",
+                    cacheKey = "jiosaavn:${track.mediaIdKey()}:${saavn.songId}:${saavn.bitrateKbps ?: "unknown"}",
+                    qualityTier = saavn.qualityTier,
+                    requestHeaders = saavn.requestHeaders,
+                    isLossless = false,
+                    durationMs = saavn.durationSeconds?.takeIf { it > 0 }?.times(1_000L)
+                        ?: track.durationMs
+                        ?: findKnownDuration(track),
+                )
+            }
+        }
+        stream = stream ?: return null
 
         if (stream.url.isBlank() || stream.url in excludedLosslessUrls) return null
         // 320 kbps and Data Saver are caps, not minimums. Some addons answer a
