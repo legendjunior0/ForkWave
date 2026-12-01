@@ -46,6 +46,7 @@ internal fun AetherLyricsRenderer(
     isPlaying: Boolean,
     lyricsStyle: LyricsStyle,
     lyricsOffsetMs: Long,
+    fontScale: Float = 1f,
     subLines: List<String?>?,
     displayMode: LyricsDisplayMode,
     subReveal: () -> Float,
@@ -73,6 +74,7 @@ internal fun AetherLyricsRenderer(
                 position = positionState,
                 playing = isPlaying,
                 darkBackground = darkBackground,
+                fontScale = fontScale,
                 modifier = Modifier.fillMaxSize(),
             )
             LyricsStyle.HANDWRITING -> ContinuousLine(
@@ -82,6 +84,7 @@ internal fun AetherLyricsRenderer(
                 advancing = isPlaying,
                 description = "Lyrics written by hand",
                 darkBackground = darkBackground,
+                fontScale = fontScale,
                 modifier = Modifier.fillMaxSize(),
             )
             else -> Unit
@@ -107,8 +110,9 @@ internal fun AetherLyricsRenderer(
                         .padding(horizontal = 26.dp, vertical = 28.dp)
                         .alpha(subReveal().coerceIn(0f, 1f)),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = lyricsUnifiedFontFamily(italic = true),
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Cursive,
                         fontStyle = FontStyle.Italic,
+                        fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScale).sp,
                         color = Color.White.copy(alpha = 0.78f),
                         textAlign = TextAlign.Center,
                     ),
