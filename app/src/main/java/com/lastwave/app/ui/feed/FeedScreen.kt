@@ -1642,7 +1642,11 @@ fun FeedScreen(
                 actions = {
                     HeaderActionIcon(Icons.Rounded.Search, "Search", onOpenSearch)
                     IconButton(onClick = onOpenSettings) {
-                        com.lastwave.app.ui.home.ProfileAvatar(avatarUrl = state.avatarUrl, modifier = Modifier.size(38.dp))
+                        com.lastwave.app.ui.home.ProfileAvatar(
+                            avatarUrl = state.avatarUrl,
+                            modifier = Modifier.size(38.dp),
+                            onClick = onOpenSettings,
+                        )
                     }
                 },
             )
