@@ -767,13 +767,12 @@ class LosslessMusicApi @Inject constructor(
         isDownload: Boolean = false,
         timeoutMs: Long? = null,
     ): LosslessAudioStream? = withContext(Dispatchers.IO) {
-        if (preferredQuality == QUALITY_YOUTUBE || title.isBlank() || artist.isBlank()) {
+        if (preferredQuality == QUALITY_YOUTUBE || title.isBlank() || artist.isBlank() || isCoolingDown) {
             return@withContext null
         }
 
-        // Overlaps the CDN handshake with addon search/stream round trips only
-        // while the addon chain is available; JioSaavn remains independent.
-        if (!isCoolingDown) hybridServer.prewarm()
+        // Overlaps the CDN handshake with the addon search/stream round trips.
+        hybridServer.prewarm()
         val budgetMs = timeoutMs ?: if (isDownload) 25_000L else RESOLVE_BUDGET_MS
         withTimeoutOrNull(budgetMs) {
             resolveStreamInternal(
@@ -797,30 +796,9 @@ class LosslessMusicApi @Inject constructor(
         excludedUrls: Set<String>,
         isDownload: Boolean,
     ): LosslessAudioStream? {
-        suspend fun jioSaavnFallback(): LosslessAudioStream? {
-            if (!settingsPreferences.jioSaavnEnabled.value ||
-                preferredQuality == QUALITY_YOUTUBE || preferredQuality == QUALITY_DATA_SAVER
-            ) return null
-            return try {
-                resolveFromJioSaavn(
-                    title = title,
-                    artist = artist,
-                    expectedDurationSeconds = expectedDurationSeconds,
-                    expectedAlbum = expectedAlbum,
-                    excludedUrls = excludedUrls,
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Throwable) {
-                Log.w(TAG, "JioSaavn fallback failed for '$title': ${error.message}")
-                null
-            }
-        }
-
         val allCreds = getAllEnabledCredentials()
-        // An addon outage must not suppress the independent JioSaavn source.
-        if (isCoolingDown || allCreds.isEmpty()) {
-            return jioSaavnFallback()
+        if (allCreds.isEmpty()) {
+            return null
         }
 
         if (allCreds.size == 1) {
@@ -847,7 +825,7 @@ class LosslessMusicApi @Inject constructor(
             // Atmos fallback: if Dolby Atmos was selected but not found on the track,
             // fall back to stereo hi-res / lossless rather than failing and cooling down the backend.
             if (preferredQuality == QUALITY_DOLBY_ATMOS) {
-                if (isCoolingDown) return jioSaavnFallback()
+                if (isCoolingDown) return null
                 Log.i(TAG, "resolveStream: Dolby Atmos not found for '$title' by '$artist', falling back to stereo lossless")
                 return resolveStreamInternal(
                     title = title,
@@ -860,7 +838,7 @@ class LosslessMusicApi @Inject constructor(
                 )
             }
 
-            return jioSaavnFallback()
+            return null
         }
 
         // All enabled addons are queried in parallel and the first one that
@@ -920,7 +898,7 @@ class LosslessMusicApi @Inject constructor(
         // Atmos fallback: if Dolby Atmos was selected but not found across addons,
         // fall back to stereo hi-res / lossless rather than failing and cooling down the backend.
         if (preferredQuality == QUALITY_DOLBY_ATMOS) {
-            if (isCoolingDown) return jioSaavnFallback()
+            if (isCoolingDown) return null
             Log.i(TAG, "resolveStream: Dolby Atmos not found across addons for '$title' by '$artist', falling back to stereo lossless")
             return resolveStreamInternal(
                 title = title,
@@ -932,86 +910,7 @@ class LosslessMusicApi @Inject constructor(
                 isDownload = isDownload,
             )
         }
-        return jioSaavnFallback()
-    }
-
-    private suspend fun resolveFromJioSaavn(
-        title: String,
-        artist: String,
-        expectedDurationSeconds: Int?,
-        expectedAlbum: String?,
-        excludedUrls: Set<String>,
-    ): LosslessAudioStream? {
-        val jioClient = resolutionClient.newBuilder()
-            .connectTimeout(4, TimeUnit.SECONDS)
-            .readTimeout(5, TimeUnit.SECONDS)
-            .callTimeout(7, TimeUnit.SECONDS)
-            .build()
-        val plan = addonSearchPlan(title, artist, expectedAlbum, QUALITY_MAX_HI_RES)
-        val collected = linkedMapOf<String, AddonTrack>()
-        var verified: List<TidalCandidateItem> = emptyList()
-
-        for (query in plan.queries.take(2)) {
-            currentCoroutineContext().ensureActive()
-            val results = JioSaavnService.searchSongs(jioClient, query)
-            results.forEach { raw ->
-                collected.putIfAbsent(
-                    raw.id,
-                    AddonTrack(
-                        id = raw.id,
-                        title = raw.title,
-                        artist = raw.artist,
-                        album = raw.album,
-                        duration = raw.durationSeconds.toDouble(),
-                        audioQuality = if (raw.supports320) "320 kbps" else "",
-                    ),
-                )
-            }
-            verified = verifiedCandidates(
-                tracks = collected.values.toList(),
-                title = title,
-                artist = artist,
-                expectedDurationSeconds = expectedDurationSeconds,
-                expectedAlbum = expectedAlbum,
-                isAtmosPreferred = false,
-            ).orEmpty()
-            if (verified.isNotEmpty()) break
-        }
-
-        val match = verified.firstOrNull() ?: run {
-            Log.i(TAG, "JioSaavn: no verified match for '$title' by '$artist'")
-            return null
-        }
-        currentCoroutineContext().ensureActive()
-        val stream = JioSaavnService.getStreamUrl(jioClient, match.rawAddonId)
-            ?: return null
-        // Like BitChord, don't replace YouTube with the 48/96 kbps renditions.
-        // 160 kbps and 320 kbps are usable; keep the actual rate in playback state
-        // so the quality badge never claims a bitrate the CDN won't deliver.
-        val actualBitrate = stream.bitrateKbps
-        if (actualBitrate == null || actualBitrate <= 96 || actualBitrate > 320 ||
-            stream.url.isBlank() || stream.url in excludedUrls
-        ) {
-            Log.i(TAG, "JioSaavn: refusing low/unknown or excluded rendition for '$title' (${actualBitrate ?: "unknown"} kbps)")
-            return null
-        }
-        val path = stream.url.substringBefore('?').substringBefore('#').lowercase()
-        val mimeType = when {
-            path.endsWith(".aac") -> "audio/aac"
-            path.endsWith(".mp3") -> "audio/mpeg"
-            else -> "audio/mp4"
-        }
-        Log.i(TAG, "JioSaavn: verified $actualBitrate kbps match for '$title' by '$artist'")
-        return LosslessAudioStream(
-            url = stream.url,
-            mimeType = mimeType,
-            bitDepth = 0,
-            samplingRate = 44.1,
-            formatId = QUALITY_MP3_320,
-            bitrateKbps = actualBitrate,
-            durationSeconds = expectedDurationSeconds ?: match.duration,
-            audioCodecOverride = "$actualBitrate kbps",
-        )
+        return null
     }
 
     private fun isNetworkException(error: Throwable): Boolean {
