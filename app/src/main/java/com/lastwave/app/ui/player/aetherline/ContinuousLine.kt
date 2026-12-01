@@ -60,6 +60,7 @@ internal fun ContinuousLine(
     advancing: Boolean,
     description: String,
     darkBackground: Boolean = true,
+    fontScale: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
     val reduced = false
@@ -149,7 +150,13 @@ internal fun ContinuousLine(
                 @Suppress("UNUSED_EXPRESSION")
                 tick
                 if (darkBackground) drawRect(LineInk.Paper)
-                drawIntoCanvas { painter.draw(it.nativeCanvas, size.width, size.height, current, frame, reduced) }
+                drawIntoCanvas {
+                    val canvas = it.nativeCanvas
+                    val save = canvas.save()
+                    canvas.scale(fontScale.coerceIn(0.7f, 1.5f), fontScale.coerceIn(0.7f, 1.5f), size.width / 2f, size.height / 2f)
+                    painter.draw(canvas, size.width, size.height, current, frame, reduced)
+                    canvas.restoreToCount(save)
+                }
             }
             Canvas(
                 Modifier.fillMaxSize()
@@ -196,7 +203,7 @@ internal fun ContinuousLine(
 internal class OutlineGlyphs(context: Context) {
     // Unsupported scripts are traced with the same slanted italic system face used
     // by AETHER's hand fallback; Latin glyphs continue to use the original vector hand.
-    private val italicTypeface: Typeface = Typeface.create("sans-serif", Typeface.ITALIC)
+    private val italicTypeface: Typeface = Typeface.create("casual", Typeface.NORMAL)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = italicTypeface
         textSize = TEXT_SIZE
