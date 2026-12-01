@@ -1480,47 +1480,38 @@ private fun TextureView.installPlayerCardEdgeBlur() {
         val viewHeight = height.toFloat()
         if (viewWidth <= 0f || viewHeight <= 0f) return@applyEffect
 
-        val minDimension = minOf(viewWidth, viewHeight)
-        val band = (minDimension * 0.18f).coerceAtLeast(32f)
-            .coerceAtMost(minDimension * 0.28f)
-        val blurRadius = (band * 0.55f).coerceAtLeast(18f)
+        val horizontalFade = viewWidth * 0.095f
+        val verticalFade = viewHeight * 0.14f
         val clear = android.graphics.Color.TRANSPARENT
-        val solid = android.graphics.Color.BLACK
-        val blur = android.graphics.RenderEffect.createBlurEffect(
-            blurRadius, blurRadius, android.graphics.Shader.TileMode.CLAMP,
+        val opaque = android.graphics.Color.BLACK
+
+        fun gradientMask(
+            x0: Float, y0: Float, x1: Float, y1: Float,
+            colors: IntArray,
+        ) = android.graphics.RenderEffect.createShaderEffect(
+            android.graphics.LinearGradient(
+                x0, y0, x1, y1,
+                colors,
+                floatArrayOf(0f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            ),
         )
 
-        fun mask(x0: Float, y0: Float, x1: Float, y1: Float, colors: IntArray) =
-            android.graphics.RenderEffect.createShaderEffect(
-                android.graphics.LinearGradient(
-                    x0, y0, x1, y1, colors, floatArrayOf(0f, 1f),
-                    android.graphics.Shader.TileMode.CLAMP,
-                ),
-            )
-
-        val left = mask(0f, 0f, band, 0f, intArrayOf(solid, clear))
-        val right = mask(viewWidth - band, 0f, viewWidth, 0f, intArrayOf(clear, solid))
-        val top = mask(0f, 0f, 0f, band, intArrayOf(solid, clear))
-        val bottom = mask(0f, viewHeight - band, 0f, viewHeight, intArrayOf(clear, solid))
-
-        fun blurredEdge(edgeMask: android.graphics.RenderEffect) =
-            android.graphics.RenderEffect.createBlendModeEffect(
-                blur, edgeMask, android.graphics.BlendMode.DST_IN,
-            )
-
-        val horizontal = android.graphics.RenderEffect.createBlendModeEffect(
-            blurredEdge(left), blurredEdge(right), android.graphics.BlendMode.SRC_OVER,
+        val horizontal = gradientMask(
+            0f, 0f, viewWidth, 0f,
+            intArrayOf(clear, opaque, opaque, clear),
         )
-        val vertical = android.graphics.RenderEffect.createBlendModeEffect(
-            blurredEdge(top), blurredEdge(bottom), android.graphics.BlendMode.SRC_OVER,
+        val vertical = gradientMask(
+            0f, 0f, 0f, viewHeight,
+            intArrayOf(clear, opaque, opaque, clear),
         )
-        val edgeBlur = android.graphics.RenderEffect.createBlendModeEffect(
-            horizontal, vertical, android.graphics.BlendMode.SRC_OVER,
+        val combinedMask = android.graphics.RenderEffect.createBlendModeEffect(
+            horizontal, vertical, android.graphics.BlendMode.DST_IN,
         )
-        val sharp = android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
+        val source = android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
         setRenderEffect(
             android.graphics.RenderEffect.createBlendModeEffect(
-                sharp, edgeBlur, android.graphics.BlendMode.SRC_OVER,
+                source, combinedMask, android.graphics.BlendMode.DST_IN,
             ),
         )
     }
