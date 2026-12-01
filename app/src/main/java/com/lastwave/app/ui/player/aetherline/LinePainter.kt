@@ -221,7 +221,7 @@ internal class LinePainter(private val density: Float) {
         }
     }
 
-    fun draw(canvas: Canvas, widthPx: Float, heightPx: Float, composition: LineComposition, frame: LineFrame, reduced: Boolean) {
+    fun draw(canvas: Canvas, widthPx: Float, heightPx: Float, composition: LineComposition, frame: LineFrame, reduced: Boolean, fontScale: Float = 1f) {
         lastLineCalls = 0
         lastSegments = 0
         lastGlowSegments = 0
@@ -279,7 +279,23 @@ internal class LinePainter(private val density: Float) {
             if (visible and (1 shl (s - i)) == 0) continue
             val geometry = composition.geometry(i)
             val reveal = if (i < s) Float.MAX_VALUE else frame.tau
-            drawPath(canvas, geometry.path, reveal, i == currentPhrase, i >= s - 1, px)
+            val section = sections[i]
+            val glyphScale = if (section.kind == SectionKind.PHRASE) fontScale.coerceIn(0.7f, 1.5f) else 1f
+            if (glyphScale != 1f) {
+                // Scale the lettering around this phrase's own centre. The camera,
+                // line-art, pen position and composition layout remain unchanged.
+                canvas.save()
+                canvas.scale(
+                    glyphScale,
+                    glyphScale,
+                    (section.minX + section.maxX) / 2f,
+                    (section.minY + section.maxY) / 2f,
+                )
+                drawPath(canvas, geometry.path, reveal, i == currentPhrase, i >= s - 1, px)
+                canvas.restore()
+            } else {
+                drawPath(canvas, geometry.path, reveal, i == currentPhrase, i >= s - 1, px)
+            }
             // Beat beads belong to instrumental motifs. On lyric phrases they sit on
             // the handwriting joints and read as dotted transparency, so never draw them.
             if ((i == s || i == s - 1) && sections[i].kind != SectionKind.PHRASE) {
