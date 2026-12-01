@@ -985,21 +985,32 @@ class LosslessMusicApi @Inject constructor(
         currentCoroutineContext().ensureActive()
         val stream = JioSaavnService.getStreamUrl(jioClient, match.rawAddonId)
             ?: return null
-        // Keep the existing source contract honest: only take the true 320 kbps
-        // rendition. Do not report a 96/160 kbps URL as a 320 kbps upgrade.
-        if (stream.bitrateKbps != 320 || stream.url.isBlank() || stream.url in excludedUrls) {
-            Log.i(TAG, "JioSaavn: refusing non-320 or excluded rendition for '$title' (${stream.bitrateKbps} kbps)")
+        // Like BitChord, don't replace YouTube with the 48/96 kbps renditions.
+        // 160 kbps and 320 kbps are usable; keep the actual rate in playback state
+        // so the quality badge never claims a bitrate the CDN won't deliver.
+        val actualBitrate = stream.bitrateKbps
+        if (actualBitrate == null || actualBitrate <= 96 || actualBitrate > 320 ||
+            stream.url.isBlank() || stream.url in excludedUrls
+        ) {
+            Log.i(TAG, "JioSaavn: refusing low/unknown or excluded rendition for '$title' (${actualBitrate ?: "unknown"} kbps)")
             return null
         }
-        Log.i(TAG, "JioSaavn: verified 320 kbps match for '$title' by '$artist'")
+        val path = stream.url.substringBefore('?').substringBefore('#').lowercase()
+        val mimeType = when {
+            path.endsWith(".aac") -> "audio/aac"
+            path.endsWith(".mp3") -> "audio/mpeg"
+            else -> "audio/mp4"
+        }
+        Log.i(TAG, "JioSaavn: verified $actualBitrate kbps match for '$title' by '$artist'")
         return LosslessAudioStream(
             url = stream.url,
-            mimeType = "audio/mp4",
+            mimeType = mimeType,
             bitDepth = 0,
             samplingRate = 44.1,
             formatId = QUALITY_MP3_320,
-            bitrateKbps = 320,
+            bitrateKbps = actualBitrate,
             durationSeconds = expectedDurationSeconds ?: match.duration,
+            audioCodecOverride = "$actualBitrate kbps",
         )
     }
 
