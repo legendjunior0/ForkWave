@@ -87,25 +87,6 @@ internal fun AetherLyricsRenderer(
             else -> Unit
         }
 
-        // Keep the sync indicator visible and consistent for both AETHER modes.
-        Surface(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 14.dp, end = 18.dp),
-            shape = CircleShape,
-            color = Color(0xFF123E5C).copy(alpha = 0.88f),
-            contentColor = Color(0xFFD8F3FF),
-        ) {
-            Text(
-                text = "WORD SYNC",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    letterSpacing = 0.6f.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                ),
-            )
-        }
-
         if (lines.isNotEmpty()) {
             val activeIndex by remember(lines) {
                 derivedStateOf {
