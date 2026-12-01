@@ -51,6 +51,7 @@ import com.lastwave.app.ui.player.MiniPlayerAwareSnackbarHost
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
@@ -74,6 +75,7 @@ fun ModulesScreen(
     val preferModules by viewModel.preferModules.collectAsStateWithLifecycle()
     val httpAddons by viewModel.httpAddons.collectAsStateWithLifecycle()
     val addonHealthMap by viewModel.addonHealthMap.collectAsStateWithLifecycle()
+    val jioSaavnEnabled by viewModel.jioSaavnEnabled.collectAsStateWithLifecycle()
 
     var showAddonDialog by remember { mutableStateOf(false) }
     var editingAddonId by remember { mutableStateOf<String?>(null) }
@@ -294,6 +296,46 @@ fun ModulesScreen(
                 }
             }
 
+
+            // --- Built-in streaming source ---
+            item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("JioSaavn", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (jioSaavnEnabled) {
+                                    "Enabled • verified 320 kbps matches can be used after your addons"
+                                } else {
+                                    "Disabled • enable to allow JioSaavn as a playback fallback"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = jioSaavnEnabled,
+                            onCheckedChange = viewModel::setJioSaavnEnabled,
+                        )
+                    }
+                }
+            }
 
             // --- Section 2: Local .lwp Packages ---
             item {
