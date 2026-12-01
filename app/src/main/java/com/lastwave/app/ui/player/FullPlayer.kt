@@ -1043,7 +1043,7 @@ internal fun FullPlayer(
                                 onCoverChanged = { canvasCover = it },
                                 onAspectRatioChanged = { canvasAspect = it },
                                 pausedForTransition = shownDismissY > 1f || currentTab != FullPlayerTab.NOW_PLAYING,
-                                modifier = Modifier.fillMaxSize().then(lyricsArtBlurModifier),
+                                modifier = Modifier.fillMaxSize().then(lyricsArtBlurModifier).playerCardEdgeFade(),
                             )
                         } else {
                             Box(
@@ -1062,7 +1062,7 @@ internal fun FullPlayer(
                                     onCoverChanged = { canvasCover = it },
                                     onAspectRatioChanged = { canvasAspect = it },
                                     pausedForTransition = shownDismissY > 1f || currentTab != FullPlayerTab.NOW_PLAYING,
-                                    modifier = Modifier.fillMaxSize().then(lyricsArtBlurModifier),
+                                    modifier = Modifier.fillMaxSize().then(lyricsArtBlurModifier).playerCardEdgeFade(),
                                 )
                             }
                         }
@@ -2237,85 +2237,3 @@ private fun lyricsAreaBlur(radius: Float, top: Float, bottom: Float, feather: Fl
 
 
 /** Blurs a broad band on all four edges while keeping the artwork/video centre sharp. */
-private fun Modifier.playerCardEdgeFade(): Modifier =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        graphicsLayer {
-            // Fade the blur inward from each physical edge. The gradient must clamp
-            // to TRANSPARENT after the band, otherwise the blur leaks over the centre.
-            val minDimension = minOf(size.width, size.height).coerceAtLeast(1f)
-            val band = (minDimension * 0.18f).coerceAtLeast(32.dp.toPx())
-                .coerceAtMost(minDimension * 0.28f)
-            val blurRadius = (band * 0.55f).coerceAtLeast(18.dp.toPx())
-            val clear = android.graphics.Color.TRANSPARENT
-            val solid = android.graphics.Color.BLACK
-            val blur = android.graphics.RenderEffect.createBlurEffect(
-                blurRadius, blurRadius, android.graphics.Shader.TileMode.CLAMP,
-            )
-
-            fun mask(
-                x0: Float, y0: Float, x1: Float, y1: Float,
-                colors: IntArray,
-            ): android.graphics.RenderEffect = android.graphics.RenderEffect.createShaderEffect(
-                android.graphics.LinearGradient(
-                    x0, y0, x1, y1,
-                    colors,
-                    floatArrayOf(0f, 1f),
-                    android.graphics.Shader.TileMode.CLAMP,
-                ),
-            )
-
-            // Opaque at the outside edge, transparent after the inner edge.
-            val left = mask(0f, 0f, band, 0f, intArrayOf(solid, clear))
-            val right = mask(size.width - band, 0f, size.width, 0f, intArrayOf(clear, solid))
-            val top = mask(0f, 0f, 0f, band, intArrayOf(solid, clear))
-            val bottom = mask(0f, size.height - band, 0f, size.height, intArrayOf(clear, solid))
-
-            fun blurredEdge(edgeMask: android.graphics.RenderEffect) =
-                android.graphics.RenderEffect.createBlendModeEffect(
-                    blur, edgeMask, android.graphics.BlendMode.DST_IN,
-                )
-
-            val horizontal = android.graphics.RenderEffect.createBlendModeEffect(
-                blurredEdge(left), blurredEdge(right), android.graphics.BlendMode.SRC_OVER,
-            )
-            val vertical = android.graphics.RenderEffect.createBlendModeEffect(
-                blurredEdge(top), blurredEdge(bottom), android.graphics.BlendMode.SRC_OVER,
-            )
-            val edgeBlur = android.graphics.RenderEffect.createBlendModeEffect(
-                horizontal, vertical, android.graphics.BlendMode.SRC_OVER,
-            )
-            val sharp = android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
-
-            // Keep the original image sharp in the middle and composite only the
-            // four masked, blurred edge bands over it.
-            renderEffect = android.graphics.RenderEffect.createBlendModeEffect(
-                sharp, edgeBlur, android.graphics.BlendMode.SRC_OVER,
-            ).asComposeRenderEffect()
-        }
-    } else {
-        // Pre-Android 12 fallback: retain a subtle edge feather instead of blur.
-        this.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val horizontalFade = size.width * 0.075f
-                val verticalFade = size.height * 0.11f
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0f to Color.Transparent,
-                        (horizontalFade / size.width.coerceAtLeast(1f)) to Color.Black,
-                        (1f - horizontalFade / size.width.coerceAtLeast(1f)) to Color.Black,
-                        1f to Color.Transparent,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        (verticalFade / size.height.coerceAtLeast(1f)) to Color.Black,
-                        (1f - verticalFade / size.height.coerceAtLeast(1f)) to Color.Black,
-                        1f to Color.Transparent,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-    }
