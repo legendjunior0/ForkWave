@@ -152,10 +152,7 @@ internal fun ContinuousLine(
                 if (darkBackground) drawRect(LineInk.Paper)
                 drawIntoCanvas {
                     val canvas = it.nativeCanvas
-                    val save = canvas.save()
-                    canvas.scale(fontScale.coerceIn(0.7f, 1.5f), fontScale.coerceIn(0.7f, 1.5f), size.width / 2f, size.height / 2f)
-                    painter.draw(canvas, size.width, size.height, current, frame, reduced)
-                    canvas.restoreToCount(save)
+                    painter.draw(canvas, size.width, size.height, current, frame, reduced, fontScale)
                 }
             }
             Canvas(
@@ -191,10 +188,7 @@ internal fun ContinuousLine(
                 if (darkBackground) drawRect(LineInk.Paper)
                 drawIntoCanvas {
                     val canvas = it.nativeCanvas
-                    val save = canvas.save()
-                    canvas.scale(fontScale.coerceIn(0.7f, 1.5f), fontScale.coerceIn(0.7f, 1.5f), size.width / 2f, size.height / 2f)
-                    painter.draw(canvas, size.width, size.height, current, frame, reduced)
-                    canvas.restoreToCount(save)
+                    painter.draw(canvas, size.width, size.height, current, frame, reduced, fontScale)
                 }
             }
         }
