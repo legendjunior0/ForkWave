@@ -6859,7 +6859,7 @@ class MusicPlayer @Inject constructor(
         // Native catalogue fallback comes after configured provider modules/addons
         // and before the existing YouTube fallback. It is opt-in and never labels
         // a lossy JioSaavn stream as lossless.
-        if (stream == null && misc.jioSaavnEnabled) {
+        if (stream == null && misc.jioSaavnEnabled && effectiveQuality != LosslessMusicApi.QUALITY_YOUTUBE) {
             val saavn = jioSaavnService.resolveStream(
                 title = track.title,
                 artist = track.artist,
