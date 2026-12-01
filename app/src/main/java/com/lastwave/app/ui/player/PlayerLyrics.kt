@@ -284,7 +284,6 @@ internal fun PlayerInlineLyrics(
                                 subLines = shownSubLines,
                                 displayMode = displayMode,
                                 subReveal = { subReveal.value },
-                                onSeek = player::seekTo,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
