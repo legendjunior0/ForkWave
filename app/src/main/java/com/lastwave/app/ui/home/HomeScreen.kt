@@ -169,7 +169,6 @@ fun HomeScreen(
     onOpenFriends: () -> Unit,
     onOpenDownloads: () -> Unit = {},
     avatarUrl: String? = null,
-    onCycleYouTubeAccount: (Int) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
     artistAlbumNavigator: com.lastwave.app.ui.navigation.ArtistAlbumNavigator = hiltViewModel<ArtistAlbumNavBridgeHome>().navigator,
 ) {
@@ -197,7 +196,6 @@ fun HomeScreen(
                     ProfileAvatar(
                         avatarUrl = displayAvatar,
                         modifier = Modifier.size(38.dp),
-                        onSwipe = onCycleYouTubeAccount,
                         onClick = onOpenSettings,
                     )
                 },
