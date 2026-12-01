@@ -207,9 +207,9 @@ internal fun ContinuousLine(
  * x-height, cached; thread-safe (the composition is prepared off the main thread).
  */
 internal class OutlineGlyphs(context: Context) {
-    // Unsupported scripts are traced with the same slanted italic system face used
-    // by AETHER's hand fallback; Latin glyphs continue to use the original vector hand.
-    private val italicTypeface: Typeface = Typeface.create("casual", Typeface.NORMAL)
+    // Match Constellation's Android cursive family for glyphs the vector hand cannot draw.
+    // Latin glyphs supported by LineHand continue to use the original vector handwriting.
+    private val italicTypeface: Typeface = Typeface.create("cursive", Typeface.NORMAL)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = italicTypeface
         textSize = TEXT_SIZE
