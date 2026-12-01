@@ -3,6 +3,7 @@ package com.lastwave.app.data.jiosaavn
 import android.util.Base64
 import android.util.Log
 import com.lastwave.app.data.lossless.LosslessMusicApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -108,6 +109,8 @@ class JioSaavnService @Inject constructor(
                         qualityTier = tier,
                         requestHeaders = headers,
                     )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     Log.w(TAG, "JioSaavn fallback failed for '$title' by '$artist': ${error.message}")
                     null
