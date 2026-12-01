@@ -1688,7 +1688,7 @@ internal fun FullPlayer(
                                                         musicPlayer = player,
                                                         onCloseVideo = { syncedVideoVm.setVideoActive(false) },
                                                         onEnterFullscreen = { isVideoFullscreen = true },
-                                                        modifier = Modifier.fillMaxSize(),
+                                                        modifier = Modifier.fillMaxSize().playerCardEdgeFade(),
                                                     )
                                                 }
                                             } else {
@@ -1740,7 +1740,7 @@ internal fun FullPlayer(
                                             ) {
                                                 PlayerArtwork(
                                                     track = track,
-                                                    modifier = Modifier.fillMaxSize(),
+                                                    modifier = Modifier.fillMaxSize().playerCardEdgeFade(),
                                                     corner = 22.dp,
                                                     canvas = if (showSleeveCanvas) canvas else null,
                                                     isPlaying = state.isPlaying,
@@ -2183,3 +2183,33 @@ private fun lyricsAreaBlur(radius: Float, top: Float, bottom: Float, feather: Fl
     return android.graphics.RenderEffect.createBlendModeEffect(sharp, blurredBand, android.graphics.BlendMode.SRC_OVER)
         .asComposeRenderEffect()
 }
+
+
+/** Softly feathers all four edges of the player artwork/video into its existing ambient halo. */
+private fun Modifier.playerCardEdgeFade(): Modifier =
+    this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val horizontalFade = size.width * 0.075f
+            val verticalFade = size.height * 0.11f
+            // Intersect the two masks so the centre remains untouched and all edges feather.
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    (horizontalFade / size.width.coerceAtLeast(1f)) to Color.Black,
+                    (1f - horizontalFade / size.width.coerceAtLeast(1f)) to Color.Black,
+                    1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    (verticalFade / size.height.coerceAtLeast(1f)) to Color.Black,
+                    (1f - verticalFade / size.height.coerceAtLeast(1f)) to Color.Black,
+                    1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
