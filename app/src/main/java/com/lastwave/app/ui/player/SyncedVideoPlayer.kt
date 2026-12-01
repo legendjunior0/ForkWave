@@ -577,6 +577,7 @@ fun SyncedCoverVideoPlayer(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
+                            installPlayerCardEdgeBlur()
                             videoPlayer.setVideoTextureView(this)
                         }
                     },
@@ -1467,4 +1468,63 @@ fun FullscreenLandscapeVideoStage(
         )
     }
     VideoCandidatePickerDialog(viewModel, track)
+}
+
+
+/** Apply the four-edge blur directly to the TextureView so video frames are included. */
+private fun TextureView.installPlayerCardEdgeBlur() {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return
+
+    val updateEffect: () -> Unit = applyEffect@{
+        val viewWidth = width.toFloat()
+        val viewHeight = height.toFloat()
+        if (viewWidth <= 0f || viewHeight <= 0f) return@applyEffect
+
+        val minDimension = minOf(viewWidth, viewHeight)
+        val band = (minDimension * 0.18f).coerceAtLeast(32f)
+            .coerceAtMost(minDimension * 0.28f)
+        val blurRadius = (band * 0.55f).coerceAtLeast(18f)
+        val clear = android.graphics.Color.TRANSPARENT
+        val solid = android.graphics.Color.BLACK
+        val blur = android.graphics.RenderEffect.createBlurEffect(
+            blurRadius, blurRadius, android.graphics.Shader.TileMode.CLAMP,
+        )
+
+        fun mask(x0: Float, y0: Float, x1: Float, y1: Float, colors: IntArray) =
+            android.graphics.RenderEffect.createShaderEffect(
+                android.graphics.LinearGradient(
+                    x0, y0, x1, y1, colors, floatArrayOf(0f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP,
+                ),
+            )
+
+        val left = mask(0f, 0f, band, 0f, intArrayOf(solid, clear))
+        val right = mask(viewWidth - band, 0f, viewWidth, 0f, intArrayOf(clear, solid))
+        val top = mask(0f, 0f, 0f, band, intArrayOf(solid, clear))
+        val bottom = mask(0f, viewHeight - band, 0f, viewHeight, intArrayOf(clear, solid))
+
+        fun blurredEdge(edgeMask: android.graphics.RenderEffect) =
+            android.graphics.RenderEffect.createBlendModeEffect(
+                blur, edgeMask, android.graphics.BlendMode.DST_IN,
+            )
+
+        val horizontal = android.graphics.RenderEffect.createBlendModeEffect(
+            blurredEdge(left), blurredEdge(right), android.graphics.BlendMode.SRC_OVER,
+        )
+        val vertical = android.graphics.RenderEffect.createBlendModeEffect(
+            blurredEdge(top), blurredEdge(bottom), android.graphics.BlendMode.SRC_OVER,
+        )
+        val edgeBlur = android.graphics.RenderEffect.createBlendModeEffect(
+            horizontal, vertical, android.graphics.BlendMode.SRC_OVER,
+        )
+        val sharp = android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
+        setRenderEffect(
+            android.graphics.RenderEffect.createBlendModeEffect(
+                sharp, edgeBlur, android.graphics.BlendMode.SRC_OVER,
+            ),
+        )
+    }
+
+    addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateEffect() }
+    post { updateEffect() }
 }
