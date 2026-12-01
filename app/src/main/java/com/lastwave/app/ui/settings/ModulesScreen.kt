@@ -321,7 +321,7 @@ fun ModulesScreen(
                             Text("JioSaavn", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 if (jioSaavnEnabled) {
-                                    "Enabled • verified 320 kbps matches can be used after your addons"
+                                    "Enabled • verified 160/320 kbps matches can be used after your addons"
                                 } else {
                                     "Disabled • enable to allow JioSaavn as a playback fallback"
                                 },
