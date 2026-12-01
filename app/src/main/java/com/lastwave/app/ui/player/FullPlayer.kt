@@ -966,22 +966,10 @@ internal fun FullPlayer(
                     }
                 }
                 if (showFullBleed) {
-                    // Player Lyrics over full-screen art: a light blur, only where the
-                    // lyrics sit, so the cover stops competing with the text while the
-                    // art under the title and controls stays sharp. Read only in the layer.
-                    val lyricsArtBlur = animateFloatAsState(
-                        targetValue = if (playerLyricsActive && currentTab == FullPlayerTab.NOW_PLAYING) 1f else 0f,
-                        animationSpec = tween(320),
-                        label = "playerLyricsArtBlur",
-                    )
-                    val lyricsArtBlurModifier = Modifier.graphicsLayer {
-                        val radius = 6.dp.toPx() * lyricsArtBlur.value
-                        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radius > 0.5f && heroBottomPx > 0f) {
-                            // Extend the feathered blur to the top edge too. The previous
-                            // heroTopPx start left the status/header region optically sharp.
-                            lyricsAreaBlur(radius, 0f, heroBottomPx, feather = 28.dp.toPx())
-                        } else null
-                    }
+                    // Do not blur a rectangular band over the artwork. The ambient artwork
+                    // backdrop underneath is already blurred; the all-edge feather below
+                    // reveals that backdrop continuously without a hard blur boundary.
+                    val artworkEdgeFade = Modifier.playerCardEdgeFade()
                     val isTallCanvas = remember(activeCanvas, canvasAspect, canvasGradientBlurEnabled) {
                         if (canvasGradientBlurEnabled || activeCanvas == null) false
                         else if (canvasAspect > 0f) {
@@ -1028,7 +1016,7 @@ internal fun FullPlayer(
                             resolvedUrl = resolvedAmbientUrl,
                             bottomFade = 0.38f,
                             alpha = heroAlpha * heroCover,
-                            modifier = Modifier.fillMaxSize().then(lyricsArtBlurModifier).playerCardEdgeFade(),
+                            modifier = Modifier.fillMaxSize().then(artworkEdgeFade),
                         )
                     }
                     if (activeCanvas != null) {
@@ -1043,7 +1031,7 @@ internal fun FullPlayer(
                                 onCoverChanged = { canvasCover = it },
                                 onAspectRatioChanged = { canvasAspect = it },
                                 pausedForTransition = shownDismissY > 1f || currentTab != FullPlayerTab.NOW_PLAYING,
-                                modifier = Modifier.fillMaxSize().then(lyricsArtBlurModifier).playerCardEdgeFade(),
+                                modifier = Modifier.fillMaxSize().then(artworkEdgeFade),
                             )
                         } else {
                             Box(
@@ -1062,7 +1050,7 @@ internal fun FullPlayer(
                                     onCoverChanged = { canvasCover = it },
                                     onAspectRatioChanged = { canvasAspect = it },
                                     pausedForTransition = shownDismissY > 1f || currentTab != FullPlayerTab.NOW_PLAYING,
-                                    modifier = Modifier.fillMaxSize().then(lyricsArtBlurModifier).playerCardEdgeFade(),
+                                    modifier = Modifier.fillMaxSize().then(artworkEdgeFade),
                                 )
                             }
                         }
@@ -1688,7 +1676,7 @@ internal fun FullPlayer(
                                                         musicPlayer = player,
                                                         onCloseVideo = { syncedVideoVm.setVideoActive(false) },
                                                         onEnterFullscreen = { isVideoFullscreen = true },
-                                                        modifier = Modifier.fillMaxSize(),
+                                                        modifier = Modifier.fillMaxSize().playerCardEdgeFade(),
                                                     )
                                                 }
                                             } else {
@@ -2162,28 +2150,6 @@ internal fun FullPlayer(
     }
 }
 }
-
-/** Blurs only the [top, bottom] band, feathered inside its edges, over the
- *  sharp source. One layer, so a canvas TextureView still plays under it. */
-@androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
-private fun lyricsAreaBlur(radius: Float, top: Float, bottom: Float, feather: Float): androidx.compose.ui.graphics.RenderEffect {
-    val edge = (feather / (bottom - top)).coerceAtMost(0.5f)
-    val band = android.graphics.RenderEffect.createShaderEffect(
-        android.graphics.LinearGradient(
-            0f, top, 0f, bottom,
-            intArrayOf(0, android.graphics.Color.BLACK, android.graphics.Color.BLACK, 0),
-            floatArrayOf(0f, edge, 1f - edge, 1f),
-            android.graphics.Shader.TileMode.CLAMP,
-        ),
-    )
-    val blur = android.graphics.RenderEffect.createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)
-    val blurredBand = android.graphics.RenderEffect.createBlendModeEffect(blur, band, android.graphics.BlendMode.DST_IN)
-    // A zero offset is the untouched source: the sharp art around the band.
-    val sharp = android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
-    return android.graphics.RenderEffect.createBlendModeEffect(sharp, blurredBand, android.graphics.BlendMode.SRC_OVER)
-        .asComposeRenderEffect()
-}
-
 
 /** Feather all four artwork edges so the blurred ambient layer is visible,
  *  including above the cover at the status-bar/notch edge. */
