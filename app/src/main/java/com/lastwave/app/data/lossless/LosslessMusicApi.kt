@@ -808,7 +808,6 @@ class LosslessMusicApi @Inject constructor(
                     expectedDurationSeconds = expectedDurationSeconds,
                     expectedAlbum = expectedAlbum,
                     excludedUrls = excludedUrls,
-                    isDownload = isDownload,
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -848,7 +847,7 @@ class LosslessMusicApi @Inject constructor(
             // Atmos fallback: if Dolby Atmos was selected but not found on the track,
             // fall back to stereo hi-res / lossless rather than failing and cooling down the backend.
             if (preferredQuality == QUALITY_DOLBY_ATMOS) {
-                if (isCoolingDown) return null
+                if (isCoolingDown) return jioSaavnFallback()
                 Log.i(TAG, "resolveStream: Dolby Atmos not found for '$title' by '$artist', falling back to stereo lossless")
                 return resolveStreamInternal(
                     title = title,
@@ -921,7 +920,7 @@ class LosslessMusicApi @Inject constructor(
         // Atmos fallback: if Dolby Atmos was selected but not found across addons,
         // fall back to stereo hi-res / lossless rather than failing and cooling down the backend.
         if (preferredQuality == QUALITY_DOLBY_ATMOS) {
-            if (isCoolingDown) return null
+            if (isCoolingDown) return jioSaavnFallback()
             Log.i(TAG, "resolveStream: Dolby Atmos not found across addons for '$title' by '$artist', falling back to stereo lossless")
             return resolveStreamInternal(
                 title = title,
@@ -942,15 +941,19 @@ class LosslessMusicApi @Inject constructor(
         expectedDurationSeconds: Int?,
         expectedAlbum: String?,
         excludedUrls: Set<String>,
-        isDownload: Boolean,
     ): LosslessAudioStream? {
+        val jioClient = resolutionClient.newBuilder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(7, TimeUnit.SECONDS)
+            .build()
         val plan = addonSearchPlan(title, artist, expectedAlbum, QUALITY_MAX_HI_RES)
         val collected = linkedMapOf<String, AddonTrack>()
         var verified: List<TidalCandidateItem> = emptyList()
 
-        for (query in plan.queries.take(3)) {
+        for (query in plan.queries.take(2)) {
             currentCoroutineContext().ensureActive()
-            val results = JioSaavnService.searchSongs(resolutionClient, query)
+            val results = JioSaavnService.searchSongs(jioClient, query)
             results.forEach { raw ->
                 collected.putIfAbsent(
                     raw.id,
@@ -980,7 +983,7 @@ class LosslessMusicApi @Inject constructor(
             return null
         }
         currentCoroutineContext().ensureActive()
-        val stream = JioSaavnService.getStreamUrl(resolutionClient, match.rawAddonId)
+        val stream = JioSaavnService.getStreamUrl(jioClient, match.rawAddonId)
             ?: return null
         // Keep the existing source contract honest: only take the true 320 kbps
         // rendition. Do not report a 96/160 kbps URL as a 320 kbps upgrade.
@@ -997,7 +1000,6 @@ class LosslessMusicApi @Inject constructor(
             formatId = QUALITY_MP3_320,
             bitrateKbps = 320,
             durationSeconds = expectedDurationSeconds ?: match.duration,
-            audioCodecOverride = "aac",
         )
     }
 
