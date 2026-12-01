@@ -529,7 +529,6 @@ fun ModernLyricsPanel(
                                             subLines = visibleSubLines,
                                             displayMode = displayMode,
                                             subReveal = { subReveal.value },
-                                            onSeek = player::seekTo,
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxWidth(),
