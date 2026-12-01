@@ -95,9 +95,10 @@ class JioSaavnService @Inject constructor(
                         "m4a", "mp4" -> "audio/mp4"
                         else -> "audio/mp4"
                     }
-                    val tier = when (best.bitrateKbps) {
-                        DATA_SAVER_MAX_KBPS -> LosslessMusicApi.QUALITY_DATA_SAVER
-                        320 -> LosslessMusicApi.QUALITY_MP3_320
+                    val tier = when {
+                        best.bitrateKbps != null && best.bitrateKbps <= DATA_SAVER_MAX_KBPS ->
+                            LosslessMusicApi.QUALITY_DATA_SAVER
+                        best.bitrateKbps == 320 -> LosslessMusicApi.QUALITY_MP3_320
                         else -> null // Do not coerce 160 kbps into the 320 tier.
                     }
                     JioSaavnResolvedStream(
