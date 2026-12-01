@@ -187,10 +187,10 @@ internal fun AetherConstellations(
     // One consistent bundled italic lyric face for the active constellation and its labels.
     // Kalam-like handwritten cursive for readable constellation labels.
     val sharedItalicFont = androidx.compose.ui.text.font.FontFamily.Cursive
-    val bigStyle = remember(sharedItalicFont) {
+    val bigStyle = remember(sharedItalicFont, fontScale) {
         TextStyle(fontFamily = sharedItalicFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = (34f * fontScale).sp, lineHeight = (38f * fontScale).sp)
     }
-    val smallStyle = remember(sharedItalicFont) {
+    val smallStyle = remember(sharedItalicFont, fontScale) {
         TextStyle(fontFamily = sharedItalicFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = (10f * fontScale).sp, lineHeight = (12f * fontScale).sp)
     }
     val reduce = false
