@@ -443,8 +443,8 @@ internal fun FullPlayer(
     // carries the Animated Album Canvas toggle. The ViewModel nulls canvasState
     // asynchronously, so without this a disabled toggle still paints one frame of
     // motion artwork over the cover.
-    val activeCanvas = remember(canvas, canvasFullBleedEnabled, canvasEnabled, isLandscape) {
-        if (!canvasEnabled || isLandscape) {
+    val activeCanvas = remember(canvas, canvasFullBleedEnabled, canvasEnabled) {
+        if (!canvasEnabled) {
             null
         } else {
             val tall = canvas?.tallUrl
@@ -465,9 +465,6 @@ internal fun FullPlayer(
     // the same pixels. A disposed canvas reports 0, so the hero returns the
     // moment a track without a canvas starts.
     var canvasCover by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(isLandscape) {
-        if (isLandscape) canvasCover = 0f
-    }
     val playerLyricsUi = rememberPlayerLyricsUiState(
         trackKey = track.videoId ?: "${track.artist}|${track.title}",
         lyricsState = lyricsState,
@@ -477,32 +474,19 @@ internal fun FullPlayer(
     var lyricsFullscreen by remember(currentTab) { mutableStateOf(false) }
     var lyricsControlsVisible by remember(currentTab) { mutableStateOf(true) }
     val view = LocalView.current
-    // Player Lyrics hides the status bar even when the dedicated fullscreen
-    // control is off. The Lyrics tab's explicit fullscreen mode also hides nav.
-    DisposableEffect(view, lyricsFullscreen, playerLyricsActive) {
-        val hideSystemBars = lyricsFullscreen
-        val hideStatusBar = playerLyricsActive
+    DisposableEffect(view, lyricsFullscreen) {
+        val fullscreenActive = lyricsFullscreen
         val activity = generateSequence(view.context) { (it as? android.content.ContextWrapper)?.baseContext }
             .filterIsInstance<android.app.Activity>().firstOrNull()
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
         val previousBehavior = controller?.systemBarsBehavior
-        if (hideSystemBars || hideStatusBar) {
+        if (fullscreenActive) {
             controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            val types = if (hideSystemBars) {
-                WindowInsetsCompat.Type.systemBars()
-            } else {
-                WindowInsetsCompat.Type.statusBars()
-            }
-            controller?.hide(types)
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose {
-            if (hideSystemBars || hideStatusBar) {
-                val types = if (hideSystemBars) {
-                    WindowInsetsCompat.Type.systemBars()
-                } else {
-                    WindowInsetsCompat.Type.statusBars()
-                }
-                controller?.show(types)
+            if (fullscreenActive) {
+                controller?.show(WindowInsetsCompat.Type.systemBars())
                 previousBehavior?.let { controller?.systemBarsBehavior = it }
             }
         }
@@ -751,9 +735,15 @@ internal fun FullPlayer(
             val isStaticBlurBg = nowPlayingBackgroundStyle == NowPlayingBackgroundStyle.STATIC_BLUR
             val showLyricsFluid = !isMonetBg && !isSolidBg && !isStaticBlurBg &&
                 lyricsRotatingBackgroundEnabled && rotatingBackgroundEnabled
-            // Keep the existing artwork/fluid blur underneath the lyrics pane.
-            // Hiding it here left the cover edge fading into a flat, unblurred surface.
-            val lyricsVeil = 0f
+            // Drives the Now Playing <-> Lyrics backdrop hand-over: the fluid
+            // layer fades out while the full-bleed cover backdrop fades in when
+            // lyrics rotating background is disabled. When enabled, the fluid
+            // background stays active across tabs.
+            val lyricsVeil by animateFloatAsState(
+                targetValue = if (isLyricsTab && !showLyricsFluid) 1f else 0f,
+                animationSpec = tween(350),
+                label = "lyricsVeil",
+            )
             if (!isMonetBg && !isSolidBg) {
                 // Kept out of the glass capture: every motion step re-blurred each glass
                 // control (~2x frame cost). The fluid is already blurred, so it shows through.
@@ -960,10 +950,20 @@ internal fun FullPlayer(
                     }
                 }
                 if (showFullBleed) {
-                    // Do not blur a rectangular band over the artwork. The ambient artwork
-                    // backdrop underneath is already blurred; the all-edge feather below
-                    // reveals that backdrop continuously without a hard blur boundary.
-                    val artworkEdgeFade = Modifier.playerCardEdgeFade()
+                    // Player Lyrics over full-screen art: a light blur, only where the
+                    // lyrics sit, so the cover stops competing with the text while the
+                    // art under the title and controls stays sharp. Read only in the layer.
+                    val lyricsArtBlur = animateFloatAsState(
+                        targetValue = if (playerLyricsActive && currentTab == FullPlayerTab.NOW_PLAYING) 1f else 0f,
+                        animationSpec = tween(320),
+                        label = "playerLyricsArtBlur",
+                    )
+                    val lyricsArtBlurModifier = Modifier.graphicsLayer {
+                        val radius = 6.dp.toPx() * lyricsArtBlur.value
+                        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radius > 0.5f && heroBottomPx > heroTopPx) {
+                            lyricsAreaBlur(radius, heroTopPx, heroBottomPx, feather = 24.dp.toPx())
+                        } else null
+                    }
                     val isTallCanvas = remember(activeCanvas, canvasAspect, canvasGradientBlurEnabled) {
                         if (canvasGradientBlurEnabled || activeCanvas == null) false
                         else if (canvasAspect > 0f) {
@@ -1010,7 +1010,7 @@ internal fun FullPlayer(
                             resolvedUrl = resolvedAmbientUrl,
                             bottomFade = 0.38f,
                             alpha = heroAlpha * heroCover,
-                            modifier = Modifier.fillMaxSize().then(artworkEdgeFade),
+                            modifier = Modifier.fillMaxSize().then(lyricsArtBlurModifier),
                         )
                     }
                     if (activeCanvas != null) {
@@ -1025,7 +1025,7 @@ internal fun FullPlayer(
                                 onCoverChanged = { canvasCover = it },
                                 onAspectRatioChanged = { canvasAspect = it },
                                 pausedForTransition = shownDismissY > 1f || currentTab != FullPlayerTab.NOW_PLAYING,
-                                modifier = Modifier.fillMaxSize().then(artworkEdgeFade),
+                                modifier = Modifier.fillMaxSize().then(lyricsArtBlurModifier),
                             )
                         } else {
                             Box(
@@ -1044,7 +1044,7 @@ internal fun FullPlayer(
                                     onCoverChanged = { canvasCover = it },
                                     onAspectRatioChanged = { canvasAspect = it },
                                     pausedForTransition = shownDismissY > 1f || currentTab != FullPlayerTab.NOW_PLAYING,
-                                    modifier = Modifier.fillMaxSize().then(artworkEdgeFade),
+                                    modifier = Modifier.fillMaxSize().then(lyricsArtBlurModifier),
                                 )
                             }
                         }
@@ -1073,7 +1073,12 @@ internal fun FullPlayer(
                 // Player Lyrics puts white text over the art: a scrim keeps it
                 // legible without hiding what plays behind. Read only in draw.
                 val playerLyricsScrim = animateFloatAsState(
-                    targetValue = 0f,
+                    targetValue = when {
+                        !playerLyricsActive || currentTab != FullPlayerTab.NOW_PLAYING -> 0f
+                        // A moving canvas behind text needs a little more than a still cover.
+                        showFullBleed -> if (activeCanvas != null) 0.58f else 0.5f
+                        else -> 0.2f
+                    },
                     animationSpec = tween(320),
                     label = "playerLyricsScrim",
                 )
@@ -1084,7 +1089,33 @@ internal fun FullPlayer(
                 // 3-stop vertical gradient of the extracted album art colors (0.88, 0.76, 0.96 alpha),
                 // subtle 18% black dim, and a 28% bottom scrim.
                 if (lyricsVeil > 0.01f) {
+                    val colors = remember(ambientColor, ambientCompanion, ambientDeep) {
+                        listOf(ambientColor, ambientCompanion, ambientDeep)
+                    }
+                    val appleMusicBackgroundBrush = remember(colors) {
+                        Brush.verticalGradient(
+                            listOf(
+                                colors.getOrElse(0) { AppleMusicFallbackGradient[0] }.copy(alpha = 0.88f),
+                                colors.getOrElse(1) { AppleMusicFallbackGradient[1] }.copy(alpha = 0.76f),
+                                colors.getOrElse(2) { AppleMusicFallbackGradient[2] }.copy(alpha = 0.96f),
+                            ),
+                        )
+                    }
+                    val appleMusicBottomScrim = remember {
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.28f),
+                            ),
+                        )
+                    }
+
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = lyricsVeil }) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(AppleMusicFallbackGradient.last())
+                        )
                         PlayerArtwork(
                             track = track,
                             modifier = Modifier
@@ -1092,7 +1123,7 @@ internal fun FullPlayer(
                                 .graphicsLayer {
                                     scaleX = 1.35f
                                     scaleY = 1.35f
-                                    alpha = 0.82f
+                                    alpha = 0.62f
                                 }
                                 .then(
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1108,6 +1139,21 @@ internal fun FullPlayer(
                             } else {
                                 emptyList()
                             },
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(appleMusicBackgroundBrush)
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.18f))
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(appleMusicBottomScrim)
                         )
                     }
                 }
@@ -1360,7 +1406,7 @@ internal fun FullPlayer(
                                         track = track,
                                         state = state,
                                         player = player,
-                                        canvas = if (!isLandscape && showSleeveCanvas) activeCanvas ?: canvas else null,
+                                        canvas = if (showSleeveCanvas) activeCanvas ?: canvas else null,
                                         resolvedArtworkUrl = resolvedAmbientUrl,
                                         onDoubleTapLike = onDoubleTapLike,
                                         shownDismissY = shownDismissY,
@@ -1670,7 +1716,7 @@ internal fun FullPlayer(
                                                         musicPlayer = player,
                                                         onCloseVideo = { syncedVideoVm.setVideoActive(false) },
                                                         onEnterFullscreen = { isVideoFullscreen = true },
-                                                        modifier = Modifier.fillMaxSize().playerCardEdgeFade(),
+                                                        modifier = Modifier.fillMaxSize(),
                                                     )
                                                 }
                                             } else {
@@ -1722,7 +1768,7 @@ internal fun FullPlayer(
                                             ) {
                                                 PlayerArtwork(
                                                     track = track,
-                                                    modifier = Modifier.fillMaxSize().playerCardEdgeFade(),
+                                                    modifier = Modifier.fillMaxSize(),
                                                     corner = 22.dp,
                                                     canvas = if (showSleeveCanvas) canvas else null,
                                                     isPlaying = state.isPlaying,
@@ -2145,30 +2191,23 @@ internal fun FullPlayer(
 }
 }
 
-/** Feather all four artwork edges so the blurred ambient layer is visible,
- *  including above the cover at the status-bar/notch edge. */
-private fun Modifier.playerCardEdgeFade(): Modifier =
-    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            val horizontalFade = (size.width * 0.095f).coerceAtLeast(1f)
-            val verticalFade = (size.height * 0.14f).coerceAtLeast(1f)
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    0f to Color.Transparent,
-                    (horizontalFade / size.width.coerceAtLeast(1f)) to Color.Black,
-                    (1f - horizontalFade / size.width.coerceAtLeast(1f)) to Color.Black,
-                    1f to Color.Transparent,
-                ),
-                blendMode = BlendMode.DstIn,
-            )
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    (verticalFade / size.height.coerceAtLeast(1f)) to Color.Black,
-                    (1f - verticalFade / size.height.coerceAtLeast(1f)) to Color.Black,
-                    1f to Color.Transparent,
-                ),
-                blendMode = BlendMode.DstIn,
-            )
-        }
+/** Blurs only the [top, bottom] band, feathered inside its edges, over the
+ *  sharp source. One layer, so a canvas TextureView still plays under it. */
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
+private fun lyricsAreaBlur(radius: Float, top: Float, bottom: Float, feather: Float): androidx.compose.ui.graphics.RenderEffect {
+    val edge = (feather / (bottom - top)).coerceAtMost(0.5f)
+    val band = android.graphics.RenderEffect.createShaderEffect(
+        android.graphics.LinearGradient(
+            0f, top, 0f, bottom,
+            intArrayOf(0, android.graphics.Color.BLACK, android.graphics.Color.BLACK, 0),
+            floatArrayOf(0f, edge, 1f - edge, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        ),
+    )
+    val blur = android.graphics.RenderEffect.createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)
+    val blurredBand = android.graphics.RenderEffect.createBlendModeEffect(blur, band, android.graphics.BlendMode.DST_IN)
+    // A zero offset is the untouched source: the sharp art around the band.
+    val sharp = android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
+    return android.graphics.RenderEffect.createBlendModeEffect(sharp, blurredBand, android.graphics.BlendMode.SRC_OVER)
+        .asComposeRenderEffect()
+}
