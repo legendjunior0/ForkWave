@@ -577,7 +577,6 @@ fun SyncedCoverVideoPlayer(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
-                            installPlayerCardEdgeBlur()
                             videoPlayer.setVideoTextureView(this)
                         }
                     },
@@ -1472,53 +1471,4 @@ fun FullscreenLandscapeVideoStage(
 
 
 /** Apply the four-edge blur directly to the TextureView so video frames are included. */
-private fun TextureView.installPlayerCardEdgeBlur() {
-    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return
 
-    val updateEffect: () -> Unit = applyEffect@{
-        val viewWidth = width.toFloat()
-        val viewHeight = height.toFloat()
-        if (viewWidth <= 0f || viewHeight <= 0f) return@applyEffect
-
-        val horizontalFade = viewWidth * 0.095f
-        val verticalFade = viewHeight * 0.14f
-        val clear = android.graphics.Color.TRANSPARENT
-        val opaque = android.graphics.Color.BLACK
-
-        val horizontalStops = horizontalFade / viewWidth
-        val verticalStops = verticalFade / viewHeight
-
-        fun gradientMask(
-            x0: Float, y0: Float, x1: Float, y1: Float,
-            positions: FloatArray,
-        ) = android.graphics.RenderEffect.createShaderEffect(
-            android.graphics.LinearGradient(
-                x0, y0, x1, y1,
-                intArrayOf(clear, opaque, opaque, clear),
-                positions,
-                android.graphics.Shader.TileMode.CLAMP,
-            ),
-        )
-
-        val horizontal = gradientMask(
-            0f, 0f, viewWidth, 0f,
-            floatArrayOf(0f, horizontalStops, 1f - horizontalStops, 1f),
-        )
-        val vertical = gradientMask(
-            0f, 0f, 0f, viewHeight,
-            floatArrayOf(0f, verticalStops, 1f - verticalStops, 1f),
-        )
-        val combinedMask = android.graphics.RenderEffect.createBlendModeEffect(
-            horizontal, vertical, android.graphics.BlendMode.DST_IN,
-        )
-        val source = android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
-        setRenderEffect(
-            android.graphics.RenderEffect.createBlendModeEffect(
-                source, combinedMask, android.graphics.BlendMode.DST_IN,
-            ),
-        )
-    }
-
-    addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateEffect() }
-    post { updateEffect() }
-}
