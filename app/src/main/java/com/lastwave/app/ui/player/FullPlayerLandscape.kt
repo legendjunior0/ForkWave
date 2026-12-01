@@ -593,6 +593,13 @@ internal fun LandscapeArtworkPane(
     var lastLikeTapTimestamp by remember { mutableLongStateOf(0L) }
     var seekResetJob by remember { mutableStateOf<Job?>(null) }
     val coroutineScope = rememberCoroutineScope()
+    val legacyArtworkBlur = remember {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            listOf(BlurTransformation(radius = 25, maxDimension = 100))
+        } else {
+            emptyList()
+        }
+    }
 
     Box(modifier.fillMaxHeight().clipToBounds()) {
         Box(
@@ -698,46 +705,78 @@ internal fun LandscapeArtworkPane(
                     },
         ) {
             if (fullBleed || isVideoActive) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            // A hint of the swipe under the finger; the art itself stays put.
-                            translationX = shownArtworkX * 0.35f
-                            compositingStrategy = CompositingStrategy.Offscreen
-                        }
-                        .drawWithContent {
-                            drawContent()
-                            // Fade to transparent rather than to a colour: the real
-                            // player background shows through, so the blend is exact.
-                            drawRect(
-                                Brush.horizontalGradient(
-                                    0f to Color.Transparent,
-                                    0.10f to Color.Black,
-                                    0.58f to Color.Black,
-                                    1f to Color.Transparent,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                            // Same for the top and bottom, so the pane has no hard edges or corners.
-                            drawRect(
-                                Brush.verticalGradient(0f to Color.Transparent, 0.12f to Color.Black, 0.88f to Color.Black, 1f to Color.Transparent),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        },
-                ) {
-                    LandscapeArtworkContent(
-                        track = track,
-                        state = state,
-                        player = player,
-                        canvas = canvas,
-                        resolvedArtworkUrl = resolvedArtworkUrl,
-                        isVideoActive = isVideoActive,
-                        pausedForTransition = shownDismissY > 1f,
-                        onCloseVideo = onCloseVideo,
-                        onEnterFullscreen = onEnterFullscreen,
-                        modifier = Modifier.fillMaxSize(),
+                // The blurred copy sits directly under the cover/video. The visible
+                // layer is feathered over it on all four sides, so the art melts
+                // into a real blur even at the camera-cutout edge (not a flat scrim).
+                Box(Modifier.fillMaxSize()) {
+                    StaticArtworkHero(
+                        name = track.title,
+                        artist = track.artist,
+                        embeddedUrl = track.artworkUrl,
+                        resolvedUrl = resolvedArtworkUrl,
+                        bottomFade = 0f,
+                        alpha = 0.82f,
+                        transformations = legacyArtworkBlur,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = 1.35f
+                                scaleY = 1.35f
+                                alpha = 0.9f
+                            }
+                            .then(
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    Modifier.blur(46.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                     )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                // A hint of the swipe under the finger; the art itself stays put.
+                                translationX = shownArtworkX * 0.35f
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                // Reveal the blurred copy beneath rather than fading
+                                // to a colour. This keeps the entire perimeter soft.
+                                drawRect(
+                                    Brush.horizontalGradient(
+                                        0f to Color.Transparent,
+                                        0.10f to Color.Black,
+                                        0.58f to Color.Black,
+                                        1f to Color.Transparent,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                                drawRect(
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        0.12f to Color.Black,
+                                        0.88f to Color.Black,
+                                        1f to Color.Transparent,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            },
+                    ) {
+                        LandscapeArtworkContent(
+                            track = track,
+                            state = state,
+                            player = player,
+                            canvas = canvas,
+                            resolvedArtworkUrl = resolvedArtworkUrl,
+                            isVideoActive = isVideoActive,
+                            pausedForTransition = shownDismissY > 1f,
+                            onCloseVideo = onCloseVideo,
+                            onEnterFullscreen = onEnterFullscreen,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             } else {
                 // Full Screen Artwork off: the same rounded sleeve as the
