@@ -180,16 +180,18 @@ internal fun AetherConstellations(
     position: State<Long>,
     playing: Boolean,
     darkBackground: Boolean = false,
+    fontScale: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
     val measurer = rememberTextMeasurer()
     // One consistent bundled italic lyric face for the active constellation and its labels.
-    val sharedItalicFont = remember { lyricsUnifiedFontFamily(italic = true) }
+    // Kalam-like handwritten cursive for readable constellation labels.
+    val sharedItalicFont = androidx.compose.ui.text.font.FontFamily.Cursive
     val bigStyle = remember(sharedItalicFont) {
-        TextStyle(fontFamily = sharedItalicFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = 34.sp, lineHeight = 38.sp)
+        TextStyle(fontFamily = sharedItalicFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = (34f * fontScale).sp, lineHeight = (38f * fontScale).sp)
     }
     val smallStyle = remember(sharedItalicFont) {
-        TextStyle(fontFamily = sharedItalicFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = 10.sp, lineHeight = 12.sp)
+        TextStyle(fontFamily = sharedItalicFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = (10f * fontScale).sp, lineHeight = (12f * fontScale).sp)
     }
     val reduce = false
     BoxWithConstraints(if (darkBackground) modifier.background(Color.Black) else modifier) {
