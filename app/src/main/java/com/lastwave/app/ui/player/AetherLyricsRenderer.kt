@@ -16,6 +16,7 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
@@ -47,6 +48,7 @@ internal fun AetherLyricsRenderer(
     lyricsStyle: LyricsStyle,
     lyricsOffsetMs: Long,
     fontScale: Float = 1f,
+    renderScale: Float = 1f,
     subLines: List<String?>?,
     displayMode: LyricsDisplayMode,
     subReveal: () -> Float,
@@ -67,7 +69,12 @@ internal fun AetherLyricsRenderer(
         LineScript.synced(displayLines, durationMs.takeIf { it > 0L })
     }
 
-    Box(modifier.fillMaxSize()) {
+    Box(
+        modifier.fillMaxSize().graphicsLayer {
+            scaleX = renderScale.coerceIn(0.7f, 1.25f)
+            scaleY = renderScale.coerceIn(0.7f, 1.25f)
+        },
+    ) {
         when (lyricsStyle) {
             LyricsStyle.CONSTELLATIONS -> AetherConstellations(
                 lines = displayLines,
