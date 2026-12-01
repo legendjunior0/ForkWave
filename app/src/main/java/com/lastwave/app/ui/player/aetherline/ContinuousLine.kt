@@ -189,7 +189,13 @@ internal fun ContinuousLine(
                 @Suppress("UNUSED_EXPRESSION")
                 tick
                 if (darkBackground) drawRect(LineInk.Paper)
-                drawIntoCanvas { painter.draw(it.nativeCanvas, size.width, size.height, current, frame, reduced) }
+                drawIntoCanvas {
+                    val canvas = it.nativeCanvas
+                    val save = canvas.save()
+                    canvas.scale(fontScale.coerceIn(0.7f, 1.5f), fontScale.coerceIn(0.7f, 1.5f), size.width / 2f, size.height / 2f)
+                    painter.draw(canvas, size.width, size.height, current, frame, reduced)
+                    canvas.restoreToCount(save)
+                }
             }
         }
     }
