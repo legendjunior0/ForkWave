@@ -2185,31 +2185,70 @@ private fun lyricsAreaBlur(radius: Float, top: Float, bottom: Float, feather: Fl
 }
 
 
-/** Softly feathers all four edges of the player artwork/video into its existing ambient halo. */
+/** Blurs a narrow band along every edge while keeping the artwork/video centre sharp. */
 private fun Modifier.playerCardEdgeFade(): Modifier =
-    this
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            val horizontalFade = size.width * 0.075f
-            val verticalFade = size.height * 0.11f
-            // Intersect the two masks so the centre remains untouched and all edges feather.
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    0f to Color.Transparent,
-                    (horizontalFade / size.width.coerceAtLeast(1f)) to Color.Black,
-                    (1f - horizontalFade / size.width.coerceAtLeast(1f)) to Color.Black,
-                    1f to Color.Transparent,
-                ),
-                blendMode = BlendMode.DstIn,
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        graphicsLayer {
+            val band = 34.dp.toPx()
+            val blur = android.graphics.RenderEffect.createBlurEffect(
+                22f, 22f, android.graphics.Shader.TileMode.CLAMP,
             )
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    (verticalFade / size.height.coerceAtLeast(1f)) to Color.Black,
-                    (1f - verticalFade / size.height.coerceAtLeast(1f)) to Color.Black,
-                    1f to Color.Transparent,
+            fun edgeMask(
+                x0: Float, y0: Float, x1: Float, y1: Float,
+                colors: IntArray, stops: FloatArray,
+            ) = android.graphics.RenderEffect.createShaderEffect(
+                android.graphics.LinearGradient(
+                    x0, y0, x1, y1, colors, stops, android.graphics.Shader.TileMode.CLAMP,
                 ),
-                blendMode = BlendMode.DstIn,
             )
+            val clear = android.graphics.Color.TRANSPARENT
+            val solid = android.graphics.Color.BLACK
+            val left = edgeMask(0f, 0f, band, 0f, intArrayOf(clear, solid), floatArrayOf(0f, 1f))
+            val right = edgeMask(size.width - band, 0f, size.width, 0f, intArrayOf(solid, clear), floatArrayOf(0f, 1f))
+            val top = edgeMask(0f, 0f, 0f, band, intArrayOf(clear, solid), floatArrayOf(0f, 1f))
+            val bottom = edgeMask(0f, size.height - band, 0f, size.height, intArrayOf(solid, clear), floatArrayOf(0f, 1f))
+            fun masked(mask: android.graphics.RenderEffect) =
+                android.graphics.RenderEffect.createBlendModeEffect(
+                    blur, mask, android.graphics.BlendMode.DST_IN,
+                )
+            val leftRight = android.graphics.RenderEffect.createBlendModeEffect(
+                masked(left), masked(right), android.graphics.BlendMode.SRC_OVER,
+            )
+            val topBottom = android.graphics.RenderEffect.createBlendModeEffect(
+                masked(top), masked(bottom), android.graphics.BlendMode.SRC_OVER,
+            )
+            val allEdges = android.graphics.RenderEffect.createBlendModeEffect(
+                leftRight, topBottom, android.graphics.BlendMode.SRC_OVER,
+            )
+            val sharp = android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
+            renderEffect = android.graphics.RenderEffect.createBlendModeEffect(
+                sharp, allEdges, android.graphics.BlendMode.SRC_OVER,
+            ).asComposeRenderEffect()
         }
+    } else {
+        // Pre-Android 12 fallback: retain the existing soft edge feather.
+        this.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val horizontalFade = size.width * 0.075f
+                val verticalFade = size.height * 0.11f
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        (horizontalFade / size.width.coerceAtLeast(1f)) to Color.Black,
+                        (1f - horizontalFade / size.width.coerceAtLeast(1f)) to Color.Black,
+                        1f to Color.Transparent,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        (verticalFade / size.height.coerceAtLeast(1f)) to Color.Black,
+                        (1f - verticalFade / size.height.coerceAtLeast(1f)) to Color.Black,
+                        1f to Color.Transparent,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+    }
