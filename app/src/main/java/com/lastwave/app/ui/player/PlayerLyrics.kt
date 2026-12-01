@@ -281,6 +281,7 @@ internal fun PlayerInlineLyrics(
                                 isPlaying = state.isPlaying,
                                 lyricsStyle = lyricsStyle,
                                 lyricsOffsetMs = lyricsOffsetMs,
+                                fontScale = fontScale,
                                 subLines = shownSubLines,
                                 displayMode = displayMode,
                                 subReveal = { subReveal.value },
