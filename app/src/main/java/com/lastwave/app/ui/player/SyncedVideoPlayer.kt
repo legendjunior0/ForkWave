@@ -1485,25 +1485,28 @@ private fun TextureView.installPlayerCardEdgeBlur() {
         val clear = android.graphics.Color.TRANSPARENT
         val opaque = android.graphics.Color.BLACK
 
+        val horizontalStops = horizontalFade / viewWidth
+        val verticalStops = verticalFade / viewHeight
+
         fun gradientMask(
             x0: Float, y0: Float, x1: Float, y1: Float,
-            colors: IntArray,
+            positions: FloatArray,
         ) = android.graphics.RenderEffect.createShaderEffect(
             android.graphics.LinearGradient(
                 x0, y0, x1, y1,
-                colors,
-                floatArrayOf(0f, 1f),
+                intArrayOf(clear, opaque, opaque, clear),
+                positions,
                 android.graphics.Shader.TileMode.CLAMP,
             ),
         )
 
         val horizontal = gradientMask(
             0f, 0f, viewWidth, 0f,
-            intArrayOf(clear, opaque, opaque, clear),
+            floatArrayOf(0f, horizontalStops, 1f - horizontalStops, 1f),
         )
         val vertical = gradientMask(
             0f, 0f, 0f, viewHeight,
-            intArrayOf(clear, opaque, opaque, clear),
+            floatArrayOf(0f, verticalStops, 1f - verticalStops, 1f),
         )
         val combinedMask = android.graphics.RenderEffect.createBlendModeEffect(
             horizontal, vertical, android.graphics.BlendMode.DST_IN,
