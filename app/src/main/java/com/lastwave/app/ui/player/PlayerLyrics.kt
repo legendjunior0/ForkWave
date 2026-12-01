@@ -282,6 +282,7 @@ internal fun PlayerInlineLyrics(
                                 lyricsStyle = lyricsStyle,
                                 lyricsOffsetMs = lyricsOffsetMs,
                                 fontScale = fontScale,
+                                renderScale = 0.82f,
                                 subLines = shownSubLines,
                                 displayMode = displayMode,
                                 subReveal = { subReveal.value },
