@@ -3,13 +3,11 @@ package com.lastwave.app.ui.home
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -246,47 +244,11 @@ internal fun formatTimer(totalSeconds: Long): String {
 fun ProfileAvatar(
     avatarUrl: String?,
     modifier: Modifier = Modifier,
-    onSwipe: (Int) -> Unit = {},
     onClick: () -> Unit = {},
 ) {
     Box(
         modifier = modifier
             .combinedClickable(onClick = onClick)
-            .pointerInput(onSwipe) {
-                val threshold = 40.dp.toPx()
-                var accumulatedX = 0f
-                var accumulatedY = 0f
-                var switched = false
-                detectDragGestures(
-                    onDragStart = {
-                        accumulatedX = 0f
-                        accumulatedY = 0f
-                        switched = false
-                    },
-                    onDrag = { change, dragAmount ->
-                        accumulatedX += dragAmount.x
-                        accumulatedY += dragAmount.y
-                        if (!switched && maxOf(kotlin.math.abs(accumulatedX), kotlin.math.abs(accumulatedY)) >= threshold) {
-                            val directionDelta = if (kotlin.math.abs(accumulatedX) >= kotlin.math.abs(accumulatedY)) {
-                                accumulatedX
-                            } else {
-                                accumulatedY
-                            }
-                            onSwipe(if (directionDelta < 0f) 1 else -1)
-                            switched = true
-                        }
-                        if (switched) change.consume()
-                    },
-                    onDragEnd = {
-                        accumulatedX = 0f
-                        accumulatedY = 0f
-                    },
-                    onDragCancel = {
-                        accumulatedX = 0f
-                        accumulatedY = 0f
-                    },
-                )
-            }
             .border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
             .padding(2.dp),
         contentAlignment = Alignment.Center,
