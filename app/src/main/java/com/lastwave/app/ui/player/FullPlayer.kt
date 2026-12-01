@@ -2160,6 +2160,7 @@ internal fun FullPlayer(
     if (showAutoEq) {
         com.lastwave.app.ui.settings.autoeq.AutoEqDialog(onDismiss = { showAutoEq = false })
     }
+}
 
 /** Blurs only the [top, bottom] band, feathered inside its edges, over the
  *  sharp source. One layer, so a canvas TextureView still plays under it. */
