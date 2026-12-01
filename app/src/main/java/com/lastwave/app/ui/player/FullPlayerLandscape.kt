@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.lerp
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Outline
