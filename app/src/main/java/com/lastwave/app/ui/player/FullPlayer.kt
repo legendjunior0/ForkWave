@@ -751,15 +751,9 @@ internal fun FullPlayer(
             val isStaticBlurBg = nowPlayingBackgroundStyle == NowPlayingBackgroundStyle.STATIC_BLUR
             val showLyricsFluid = !isMonetBg && !isSolidBg && !isStaticBlurBg &&
                 lyricsRotatingBackgroundEnabled && rotatingBackgroundEnabled
-            // Drives the Now Playing <-> Lyrics backdrop hand-over: the fluid
-            // layer fades out while the full-bleed cover backdrop fades in when
-            // lyrics rotating background is disabled. When enabled, the fluid
-            // background stays active across tabs.
-            val lyricsVeil by animateFloatAsState(
-                targetValue = if (isLyricsTab && !showLyricsFluid) 1f else 0f,
-                animationSpec = tween(350),
-                label = "lyricsVeil",
-            )
+            // Keep the existing artwork/fluid blur underneath the lyrics pane.
+            // Hiding it here left the cover edge fading into a flat, unblurred surface.
+            val lyricsVeil = 0f
             if (!isMonetBg && !isSolidBg) {
                 // Kept out of the glass capture: every motion step re-blurred each glass
                 // control (~2x frame cost). The fluid is already blurred, so it shows through.
