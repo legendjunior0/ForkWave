@@ -1688,7 +1688,7 @@ internal fun FullPlayer(
                                                         musicPlayer = player,
                                                         onCloseVideo = { syncedVideoVm.setVideoActive(false) },
                                                         onEnterFullscreen = { isVideoFullscreen = true },
-                                                        modifier = Modifier.fillMaxSize().playerCardEdgeFade(),
+                                                        modifier = Modifier.fillMaxSize(),
                                                     )
                                                 }
                                             } else {
