@@ -318,6 +318,8 @@ data class MiscSettings(
     val addonEnabled: Boolean = true,
     /** Configured HTTP addons supporting multiple concurrent servers. */
     val httpAddons: List<HttpAddonConfig> = emptyList(),
+    /** Built-in JioSaavn streaming fallback (opt-in). */
+    val jioSaavnEnabled: Boolean = false,
     /** Ids of Home tab sections the user hid ([HomeSection.id]).
      *  Empty = everything visible. Unknown ids are dropped on read. */
     val hiddenHomeSections: Set<String> = emptySet(),
@@ -573,6 +575,7 @@ class SettingsPreferences @Inject constructor(
         val ADDON_NAME = stringPreferencesKey("lw_addon_name")
         val ADDON_ENABLED = booleanPreferencesKey("lw_addon_enabled")
         val HTTP_ADDONS_JSON = stringPreferencesKey("lw_http_addons_json")
+        val JIOSAAVN_ENABLED = booleanPreferencesKey("lw_jiosaavn_enabled")
         val CANVAS_ENABLED = booleanPreferencesKey("lw_canvas_enabled")
         val CANVAS_FULL_BLEED = booleanPreferencesKey("lw_canvas_full_bleed")
         val CANVAS_GRADIENT_BLUR_ENABLED = booleanPreferencesKey("lw_canvas_gradient_blur_enabled")
@@ -701,6 +704,7 @@ class SettingsPreferences @Inject constructor(
                 addonName = primaryAddon?.name ?: legacyName,
                 addonEnabled = primaryAddon?.enabled ?: legacyEnabled,
                 httpAddons = resolvedAddons,
+                jioSaavnEnabled = p.readSafely(Keys.JIOSAAVN_ENABLED) ?: false,
                 canvasEnabled = p.readSafely(Keys.CANVAS_ENABLED) ?: true,
                 canvasFullBleed = p.readSafely(Keys.CANVAS_FULL_BLEED) ?: true,
                 canvasGradientBlurEnabled = p.readSafely(Keys.CANVAS_GRADIENT_BLUR_ENABLED) ?: false,
@@ -778,6 +782,10 @@ class SettingsPreferences @Inject constructor(
     val httpAddons: StateFlow<List<HttpAddonConfig>> = settings
         .map { it.httpAddons }
         .stateIn(CoroutineScope(Dispatchers.IO + SupervisorJob()), SharingStarted.Eagerly, emptyList())
+
+    val jioSaavnEnabled: StateFlow<Boolean> = settings
+        .map { it.jioSaavnEnabled }
+        .stateIn(CoroutineScope(Dispatchers.IO + SupervisorJob()), SharingStarted.Eagerly, false)
 
     suspend fun addHttpAddon(url: String, name: String): HttpAddonConfig {
         val trimmedUrl = url.trim()
@@ -907,6 +915,10 @@ class SettingsPreferences @Inject constructor(
             prefs[Keys.HTTP_ADDONS_JSON] = Json.encodeToString(updated)
             syncLegacyAddonKeys(prefs, updated)
         }
+    }
+
+    suspend fun setJioSaavnEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.JIOSAAVN_ENABLED] = enabled }
     }
 
     suspend fun setDynamicNowPlaying(enabled: Boolean) {
