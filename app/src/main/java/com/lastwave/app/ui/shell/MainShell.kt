@@ -500,7 +500,6 @@ fun MainShell(
                             onOpenFriends = onOpenFriends,
                             onOpenDownloads = onOpenDownloads,
                             avatarUrl = ytConnection.photoUrl.takeIf { ytConnection.isConnected },
-                            onCycleYouTubeAccount = mainShellViewModel::cycleYouTubeAccount,
                         )
                         MainTab.PLAYLISTS -> PlaylistScreen(
                             onOpenPlaylist = onOpenPlaylist,
