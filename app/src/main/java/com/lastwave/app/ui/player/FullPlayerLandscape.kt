@@ -744,55 +744,48 @@ internal fun LandscapeArtworkPane(
                     )
                 }
             } else {
-                                    Modifier
-                                }
-                            ),
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            // Keep swipe motion on the visible art; the backdrop stays still.
+                            translationX = shownArtworkX * 0.35f
+                            compositingStrategy = CompositingStrategy.Offscreen
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                Brush.horizontalGradient(
+                                    0f to Color.Transparent,
+                                    0.10f to Color.Black,
+                                    0.58f to Color.Black,
+                                    1f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                            drawRect(
+                                Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    0.12f to Color.Black,
+                                    0.88f to Color.Black,
+                                    1f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                ) {
+                    LandscapeArtworkContent(
+                        track = track,
+                        state = state,
+                        player = player,
+                        canvas = canvas,
+                        resolvedArtworkUrl = resolvedArtworkUrl,
+                        isVideoActive = isVideoActive,
+                        pausedForTransition = shownDismissY > 1f,
+                        onCloseVideo = onCloseVideo,
+                        onEnterFullscreen = onEnterFullscreen,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                // A hint of the swipe under the finger; the art itself stays put.
-                                translationX = shownArtworkX * 0.35f
-                                compositingStrategy = CompositingStrategy.Offscreen
-                            }
-                            .drawWithContent {
-                                drawContent()
-                                // Reveal the blurred copy beneath rather than fading
-                                // to a colour. This keeps the entire perimeter soft.
-                                drawRect(
-                                    Brush.horizontalGradient(
-                                        0f to Color.Transparent,
-                                        0.10f to Color.Black,
-                                        0.58f to Color.Black,
-                                        1f to Color.Transparent,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                                drawRect(
-                                    Brush.verticalGradient(
-                                        0f to Color.Transparent,
-                                        0.12f to Color.Black,
-                                        0.88f to Color.Black,
-                                        1f to Color.Transparent,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            },
-                    ) {
-                        LandscapeArtworkContent(
-                            track = track,
-                            state = state,
-                            player = player,
-                            canvas = canvas,
-                            resolvedArtworkUrl = resolvedArtworkUrl,
-                            isVideoActive = isVideoActive,
-                            pausedForTransition = shownDismissY > 1f,
-                            onCloseVideo = onCloseVideo,
-                            onEnterFullscreen = onEnterFullscreen,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
                 }
             } else {
                 // Full Screen Artwork off: the same rounded sleeve as the
