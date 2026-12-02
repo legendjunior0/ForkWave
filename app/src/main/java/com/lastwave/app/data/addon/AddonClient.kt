@@ -343,10 +343,21 @@ class AddonClient(
                 AddonHealth.Ok(info)
             },
             onFailure = { err ->
-                if (probeSearch().isSuccess) {
-                    AddonHealth.Ok("Connected (search active)")
+                if (isBitChord && err.message?.contains("HTTP 401") == true) {
+                    AddonHealth.Rejected(
+                        "Addon requested BitChord authentication; ForkWave cannot impersonate the official BitChord app."
+                    )
                 } else {
-                    AddonHealth.Unreachable(err.message ?: "Could not connect to addon")
+                    val probe = probeSearch()
+                    val probeError = probe.exceptionOrNull()
+                    when {
+                        probe.isSuccess -> AddonHealth.Ok("Connected (search active)")
+                        isBitChord && probeError?.message?.contains("HTTP 401") == true ->
+                            AddonHealth.Rejected(
+                                "Addon requested BitChord authentication; ForkWave cannot impersonate the official BitChord app."
+                            )
+                        else -> AddonHealth.Unreachable(err.message ?: "Could not connect to addon")
+                    }
                 }
             }
         )
