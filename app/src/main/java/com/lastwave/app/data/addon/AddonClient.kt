@@ -301,11 +301,11 @@ class AddonClient(
         val options = qualitySetting?.options.orEmpty().mapNotNull { it.stringValue }
         val userPick = pickedQuality?.takeIf { it in options }
         val selected = when {
-            userPick != null -> userPick
             quality.equals("high", ignoreCase = true) ->
                 options.firstOrNull { it.contains("high", true) || it.contains("320") || it.contains("normal", true) }
             quality.equals("low", ignoreCase = true) ->
                 options.firstOrNull { it.contains("low", true) || it.contains("96") || it.contains("128") }
+            userPick != null -> userPick
             quality.equals("hi_res", ignoreCase = true) ->
                 options.firstOrNull { it.contains("hi_res", true) || it.contains("hi-res", true) ||
                     it.contains("24-bit", true) || it.contains("24bit", true) }
