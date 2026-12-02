@@ -827,6 +827,8 @@ internal fun ExpandedPlayer(
         onSetLyricsOffsetMs = viewModel::setLyricsOffsetMs,
         lyricsFontScale = settings.lyricsFontScale,
         onSetLyricsFontScale = viewModel::setLyricsFontScale,
+        lyricsFont = settings.lyricsFont,
+        onSetLyricsFont = viewModel::setLyricsFont,
         lyricsCentered = settings.lyricsCentered,
         onSetLyricsCentered = viewModel::setLyricsCentered,
         lyricsButtonsAutoHideSeconds = settings.lyricsButtonsAutoHideSeconds,
