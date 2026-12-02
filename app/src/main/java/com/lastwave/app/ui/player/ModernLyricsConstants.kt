@@ -236,8 +236,8 @@ internal const val LYRIC_SCROLL_MIN_MS = 350f
 internal const val LYRIC_SCROLL_MAX_MS = 500f
 
 /** Sub-line reveal: slightly unhurried in, clipped and quick out. */
-internal const val LYRIC_SUBLINE_OPEN_MS = 460
-internal const val LYRIC_SUBLINE_CLOSE_MS = 260
+internal const val LYRIC_SUBLINE_OPEN_MS = 130
+internal const val LYRIC_SUBLINE_CLOSE_MS = 90
 
 /** Line-synced clock: longest gap it bridges with a timed wake before the
  *  next playhead sample (samples arrive every ~60ms while visible); the
