@@ -67,7 +67,8 @@ class JioSaavnService @Inject constructor(
         return withTimeoutOrNull(10_500L) {
             withContext(Dispatchers.IO) {
                 try {
-                    val candidates = (searchSongs("$title $artist") + searchSongs(title))\n                        .distinctBy { it.optString("id") }
+                    val candidates = (searchSongs("$title $artist") + searchSongs(title))
+                        .distinctBy { it.optString("id") }
                     val match = candidates
                         .mapNotNull { candidate -> scoreCandidate(candidate, title, artist, expectedAlbum, expectedDurationSeconds) }
                         .maxByOrNull { it.score }
