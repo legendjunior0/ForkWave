@@ -53,6 +53,7 @@ class ModulesViewModel @Inject constructor(
     val addonName: StateFlow<String?> = settingsPreferences.addonName
     val addonEnabled: StateFlow<Boolean> = settingsPreferences.addonEnabled
     val httpAddons: StateFlow<List<com.lastwave.app.data.local.HttpAddonConfig>> = settingsPreferences.httpAddons
+    val jioSaavnEnabled: StateFlow<Boolean> = settingsPreferences.jioSaavnEnabled
 
     private val _addonHealth = MutableStateFlow<com.lastwave.app.data.addon.AddonHealth?>(null)
     val addonHealth: StateFlow<com.lastwave.app.data.addon.AddonHealth?> = _addonHealth.asStateFlow()
@@ -76,6 +77,12 @@ class ModulesViewModel @Inject constructor(
         viewModelScope.launch {
             settingsPreferences.toggleHttpAddon(id, enabled)
             losslessMusicApi.invalidateCredentialsCache()
+        }
+    }
+
+    fun setJioSaavnEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferences.setJioSaavnEnabled(enabled)
         }
     }
 

@@ -711,7 +711,12 @@ internal fun LandscapeArtworkPane(
                             // Fade to transparent rather than to a colour: the real
                             // player background shows through, so the blend is exact.
                             drawRect(
-                                Brush.horizontalGradient(0.58f to Color.Black, 1f to Color.Transparent),
+                                Brush.horizontalGradient(
+                                    0f to Color.Transparent,
+                                    0.14f to Color.Black,
+                                    0.58f to Color.Black,
+                                    1f to Color.Transparent,
+                                ),
                                 blendMode = BlendMode.DstIn,
                             )
                             // Same for the top and bottom, so the pane has no hard edges or corners.

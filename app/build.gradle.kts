@@ -1,4 +1,5 @@
 import java.io.File
+import java.net.URL
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -243,12 +244,12 @@ android {
     val vivoOrigin = (project.findProperty("vivoOrigin") as? String)?.toBoolean() == true
 
     defaultConfig {
-        applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "com.lastwave.app"
+        applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "legendjunior.forkwave"
         buildConfigField("boolean", "VIVO_ORIGIN", vivoOrigin.toString())
         minSdk = (project.findProperty("minSdk") as? String)?.toIntOrNull() ?: 29
         targetSdk = 35
-        versionCode = 34
-        versionName = "5.3.0"
+        versionCode = 35
+        versionName = "5.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         (project.findProperty("targetAbis") as? String)?.let { prop ->
@@ -603,3 +604,71 @@ tasks.matching {
 
 
 
+
+
+// The 12 requested script-focused Google Fonts are fetched into Android's font
+// resources before resource processing. This keeps them bundled in the APK
+// (offline-capable) without committing multi-megabyte binary blobs to Git.
+val lyricsGoogleFonts = mapOf(
+    "caveat.ttf" to "ofl/caveat/Caveat%5Bwght%5D.ttf",
+    "nanum_pen_script.ttf" to "ofl/nanumpenscript/NanumPenScript-Regular.ttf",
+    "yomogi.ttf" to "ofl/yomogi/Yomogi-Regular.ttf",
+    "zcool_kuaile.ttf" to "ofl/zcoolkuaile/ZCOOLKuaiLe-Regular.ttf",
+    "marhey.ttf" to "ofl/marhey/Marhey%5Bwght%5D.ttf",
+    "shantell_sans.ttf" to "ofl/shantellsans/ShantellSans%5BBNCE,INFM,SPAC,wght%5D.ttf",
+    "sriracha.ttf" to "ofl/sriracha/Sriracha-Regular.ttf",
+    "noto_sans_gurmukhi.ttf" to "ofl/notosansgurmukhi/NotoSansGurmukhi%5Bwdth,wght%5D.ttf",
+    "noto_sans_tamil.ttf" to "ofl/notosanstamil/NotoSansTamil%5Bwdth,wght%5D.ttf",
+    "noto_sans_telugu.ttf" to "ofl/notosanstelugu/NotoSansTelugu%5Bwdth,wght%5D.ttf",
+    "noto_sans_bengali.ttf" to "ofl/notosansbengali/NotoSansBengali%5Bwdth,wght%5D.ttf",
+    "noto_sans_fallback.ttf" to "ofl/notosans/NotoSans%5Bwdth,wght%5D.ttf",
+)
+val lyricsGoogleFontLicenses = mapOf(
+    "OFL-Caveat.txt" to "ofl/caveat/OFL.txt",
+    "OFL-NanumPenScript.txt" to "ofl/nanumpenscript/OFL.txt",
+    "OFL-Yomogi.txt" to "ofl/yomogi/OFL.txt",
+    "OFL-ZCOOLKuaiLe.txt" to "ofl/zcoolkuaile/OFL.txt",
+    "OFL-Marhey.txt" to "ofl/marhey/OFL.txt",
+    "OFL-ShantellSans.txt" to "ofl/shantellsans/OFL.txt",
+    "OFL-Sriracha.txt" to "ofl/sriracha/OFL.txt",
+    "OFL-NotoSansGurmukhi.txt" to "ofl/notosansgurmukhi/OFL.txt",
+    "OFL-NotoSansTamil.txt" to "ofl/notosanstamil/OFL.txt",
+    "OFL-NotoSansTelugu.txt" to "ofl/notosanstelugu/OFL.txt",
+    "OFL-NotoSansBengali.txt" to "ofl/notosansbengali/OFL.txt",
+    "OFL-NotoSansFallback.txt" to "ofl/notosans/OFL.txt",
+)
+val downloadLyricsGoogleFonts = tasks.register("downloadLyricsGoogleFonts") {
+    notCompatibleWithConfigurationCache("Downloads and installs pinned Google Font resource files")
+    val fontDirectory = layout.projectDirectory.dir("src/main/res/font").asFile
+    val assetsDirectory = layout.projectDirectory.dir("src/main/assets/fonts").asFile
+    val fontDestinations = lyricsGoogleFonts.keys.map { File(fontDirectory, it) }
+    val licenseDestinations = lyricsGoogleFontLicenses.keys.map { File(assetsDirectory, it) }
+    outputs.files(fontDestinations + licenseDestinations)
+    doLast {
+        fun fetchPinnedFontAsset(relativeUrl: String, destination: File, minimumBytes: Long) {
+            if (destination.isFile && destination.length() >= minimumBytes) return
+            destination.parentFile.mkdirs()
+            val temporary = File(destination.parentFile, destination.name + ".download")
+            val connection = URL(
+                "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/$relativeUrl"
+            ).openConnection().apply {
+                connectTimeout = 25_000
+                readTimeout = 90_000
+            }
+            connection.getInputStream().use { input ->
+                temporary.outputStream().use { output -> input.copyTo(output) }
+            }
+            check(temporary.length() >= minimumBytes) { "Google font asset download was incomplete: ${destination.name}" }
+            check(temporary.renameTo(destination)) { "Unable to install Google font asset: ${destination.name}" }
+        }
+        lyricsGoogleFonts.forEach { (fileName, relativeUrl) ->
+            fetchPinnedFontAsset(relativeUrl, File(fontDirectory, fileName), 1_024L)
+        }
+        lyricsGoogleFontLicenses.forEach { (fileName, relativeUrl) ->
+            fetchPinnedFontAsset(relativeUrl, File(assetsDirectory, fileName), 500L)
+        }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(downloadLyricsGoogleFonts)
+}

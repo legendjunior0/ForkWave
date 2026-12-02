@@ -3,17 +3,116 @@ package com.lastwave.app.ui.player
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import android.content.Context
+import android.graphics.Typeface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.core.content.res.ResourcesCompat
+import com.lastwave.app.R
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+
+private fun bundledScriptFont(resourceId: Int): FontFamily =
+    FontFamily(Font(resourceId), Font(R.font.noto_sans_fallback))
+
+enum class LyricsFont(
+    val id: String,
+    val displayName: String,
+    val androidTypefaceName: String,
+    val composeFamily: FontFamily,
+) {
+    KALAM("kalam", "Kalam", "sans-serif", bundledScriptFont(R.font.kalam)),
+    CAVEAT("caveat", "Caveat · Cyrillic", "sans-serif", bundledScriptFont(R.font.caveat)),
+    NANUM_PEN_SCRIPT("nanum-pen-script", "Nanum Pen Script · Korean", "sans-serif", bundledScriptFont(R.font.nanum_pen_script)),
+    YOMOGI("yomogi", "Yomogi · Japanese", "sans-serif", bundledScriptFont(R.font.yomogi)),
+    ZCOOL_KUAILE("zcool-kuaile", "ZCOOL KuaiLe · Chinese", "sans-serif", bundledScriptFont(R.font.zcool_kuaile)),
+    MARHEY("marhey", "Marhey · Arabic / Persian / Urdu", "sans-serif", bundledScriptFont(R.font.marhey)),
+    SHANTELL_SANS("shantell-sans", "Shantell Sans · Greek / Latin", "sans-serif", bundledScriptFont(R.font.shantell_sans)),
+    SRIRACHA("sriracha", "Sriracha · Thai", "sans-serif", bundledScriptFont(R.font.sriracha)),
+    NOTO_GURMUKHI("noto-sans-gurmukhi", "Noto Sans Gurmukhi · Punjabi", "sans-serif", bundledScriptFont(R.font.noto_sans_gurmukhi)),
+    NOTO_TAMIL("noto-sans-tamil", "Noto Sans Tamil", "sans-serif", bundledScriptFont(R.font.noto_sans_tamil)),
+    NOTO_TELUGU("noto-sans-telugu", "Noto Sans Telugu", "sans-serif", bundledScriptFont(R.font.noto_sans_telugu)),
+    NOTO_BENGALI("noto-sans-bengali", "Noto Sans Bengali · Assamese", "sans-serif", bundledScriptFont(R.font.noto_sans_bengali)),
+    // Retain legacy IDs so old preferences remain valid and selectable.
+    CURSIVE("system-cursive", "System Cursive", "cursive", FontFamily.Cursive),
+    SERIF("serif", "Serif", "serif", FontFamily.Serif),
+    SANS_SERIF("sans-serif", "Sans Serif", "sans-serif", FontFamily.SansSerif),
+    MONOSPACE("monospace", "Monospace", "monospace", FontFamily.Monospace),
+    CUSTOM("custom", "Imported font", "sans-serif", FontFamily.Default);
+
+    companion object {
+        fun fromId(id: String?): LyricsFont = when {
+            id.isNullOrBlank() || id.equals("cursive", ignoreCase = true) -> KALAM
+            else -> entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: KALAM
+        }
+    }
+}
+
+private fun scriptTypeface(context: Context, resourceId: Int): Typeface {
+    val primary = ResourcesCompat.getFont(context, resourceId)
+        ?: Typeface.create("sans-serif", Typeface.NORMAL)
+    if (android.os.Build.VERSION.SDK_INT < 29) return primary
+    return runCatching {
+        val primaryFont = android.graphics.fonts.Font.Builder(context.resources, resourceId).build()
+        val fallbackFont = android.graphics.fonts.Font.Builder(
+            context.resources, R.font.noto_sans_fallback,
+        ).build()
+        val primaryFamily = android.graphics.fonts.FontFamily.Builder(primaryFont).build()
+        val fallbackFamily = android.graphics.fonts.FontFamily.Builder(fallbackFont).build()
+        Typeface.CustomFallbackBuilder(primaryFamily)
+            .setCustomFallback(fallbackFamily)
+            .setStyle(android.graphics.fonts.FontStyle(400, android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT))
+            .build()
+    }.getOrDefault(primary)
+}
+
+internal fun loadLyricsTypeface(context: Context, font: LyricsFont, customFontPath: String? = null): Typeface =
+    when (font) {
+        LyricsFont.KALAM -> scriptTypeface(context, R.font.kalam)
+        LyricsFont.CAVEAT -> scriptTypeface(context, R.font.caveat)
+        LyricsFont.NANUM_PEN_SCRIPT -> scriptTypeface(context, R.font.nanum_pen_script)
+        LyricsFont.YOMOGI -> scriptTypeface(context, R.font.yomogi)
+        LyricsFont.ZCOOL_KUAILE -> scriptTypeface(context, R.font.zcool_kuaile)
+        LyricsFont.MARHEY -> scriptTypeface(context, R.font.marhey)
+        LyricsFont.SHANTELL_SANS -> scriptTypeface(context, R.font.shantell_sans)
+        LyricsFont.SRIRACHA -> scriptTypeface(context, R.font.sriracha)
+        LyricsFont.NOTO_GURMUKHI -> scriptTypeface(context, R.font.noto_sans_gurmukhi)
+        LyricsFont.NOTO_TAMIL -> scriptTypeface(context, R.font.noto_sans_tamil)
+        LyricsFont.NOTO_TELUGU -> scriptTypeface(context, R.font.noto_sans_telugu)
+        LyricsFont.NOTO_BENGALI -> scriptTypeface(context, R.font.noto_sans_bengali)
+        LyricsFont.CUSTOM -> customFontPath
+            ?.let { path -> runCatching { Typeface.createFromFile(path) }.getOrNull() }
+            ?: scriptTypeface(context, R.font.kalam)
+        LyricsFont.CURSIVE -> Typeface.create("cursive", Typeface.NORMAL)
+        LyricsFont.SERIF -> Typeface.create("serif", Typeface.NORMAL)
+        LyricsFont.SANS_SERIF -> Typeface.create("sans-serif", Typeface.NORMAL)
+        LyricsFont.MONOSPACE -> Typeface.create("monospace", Typeface.NORMAL)
+    }
+
+@Composable
+internal fun rememberLyricsTypeface(font: LyricsFont, customFontPath: String? = null): Typeface {
+    val context = LocalContext.current
+    return remember(context, font, customFontPath) { loadLyricsTypeface(context, font, customFontPath) }
+}
+
+@Composable
+internal fun rememberLyricsFontFamily(font: LyricsFont, customFontPath: String? = null): FontFamily {
+    val typeface = rememberLyricsTypeface(font, customFontPath)
+    return remember(typeface, font) { if (font == LyricsFont.CUSTOM) FontFamily(typeface) else font.composeFamily }
+}
 
 enum class LyricsStyle(val id: String, val displayName: String) {
     DEFAULT("default", "Default"),
     FLOW("flow", "Flow"),
-    HALO("halo", "Halo");
+    HALO("halo", "Halo"),
+    CONSTELLATIONS("constellations", "Constellations"),
+    HANDWRITING("handwriting", "Handwriting");
 
     companion object {
         fun fromId(id: String?): LyricsStyle =
@@ -109,6 +208,7 @@ data class LyricsThemeSpec(
     // ── Romanized / Translated ─────────────────────────────────────────────
     /** Font style for the romanized/translated text. If null, uses default. */
     val romanizedFontStyle: FontStyle? = null,
+    val romanizedFontFamily: FontFamily? = null,
     /** Alpha for the romanized text. */
     val romanizedTextAlpha: Float = 0.5f,
     /** Background container alpha for romanized text. 0.0f = no background. */
@@ -176,7 +276,9 @@ fun LyricsStyle.toThemeSpec(): LyricsThemeSpec = when (this) {
         activeLineScale = 1.0f,
         inactiveScaleFalloff = listOf(0.97f),
         useSpringForScale = true,
-        fontFamily = null,
+        fontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+        romanizedFontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+        romanizedFontStyle = FontStyle.Italic,
         activeFontWeight = FontWeight.Bold,
         inactiveFontWeight = FontWeight.Bold,
         lineHeightMultiplier = 1.20f,
@@ -203,6 +305,9 @@ fun LyricsStyle.toThemeSpec(): LyricsThemeSpec = when (this) {
         scaleDurationMs = 300,
         scaleEasing = FlowScaleEasing,
         collapseInactiveLineHeight = true,
+        fontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(),
+        romanizedFontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+        romanizedFontStyle = FontStyle.Italic,
         activeFontWeight = FontWeight(650),
         inactiveFontWeight = FontWeight(650),
         lineHeightMultiplier = 1.33f,
@@ -247,7 +352,9 @@ fun LyricsStyle.toThemeSpec(): LyricsThemeSpec = when (this) {
         inactiveScaleFalloff = listOf(0.92f),
         useSpringForScale = false,
         scaleDurationMs = 600,
-        fontFamily = FontFamily.Default,
+        fontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(),
+        romanizedFontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+        romanizedFontStyle = FontStyle.Italic,
         activeFontWeight = FontWeight.Black,
         inactiveFontWeight = FontWeight.Black,
         lineHeightMultiplier = 1.38f,
@@ -279,6 +386,48 @@ fun LyricsStyle.toThemeSpec(): LyricsThemeSpec = when (this) {
         previousBlurDurationMs = 250,
         transitionDelayMs = 0,
         transitionEasing = FastOutSlowInEasing,
+    )
+
+    LyricsStyle.CONSTELLATIONS -> LyricsThemeSpec(
+        activeLineAlpha = 1f, previousLineAlpha = 0.24f, futureLineAlpha = 0.42f,
+        futureAlphaFalloff = listOf(0.42f, 0.28f, 0.18f, 0.12f),
+        blurPreviousLines = true, blurRadiusPx = 5f,
+        activeLineScale = 1.04f, inactiveScaleFalloff = listOf(0.96f, 0.92f, 0.88f),
+        useSpringForScale = true,
+        fontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(),
+        romanizedFontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+        romanizedFontStyle = FontStyle.Italic,
+        activeFontWeight = FontWeight.Bold, inactiveFontWeight = FontWeight.SemiBold,
+        lineHeightMultiplier = 1.28f, glowActiveWord = true, wordGlowRadiusPx = 20f,
+        activeLineGlowRadiusPx = 10f, activeWordGlowAlpha = 0.9f,
+        wordLiftEffect = true, romanizedTextAlpha = 0.68f, translatedTextAlpha = 0.50f,
+        scrollAnchorFraction = 0.48f, scrollDurationMs = 520f,
+        transitionDurationMs = 520, transitionEasing = FastOutSlowInEasing,
+    )
+
+    LyricsStyle.HANDWRITING -> LyricsThemeSpec(
+        activeLineAlpha = 1f, previousLineAlpha = 0.34f, futureLineAlpha = 0.48f,
+        futureAlphaFalloff = listOf(0.48f, 0.34f, 0.22f, 0.14f),
+        blurPreviousLines = true, blurRadiusPx = 4f,
+        activeLineScale = 1.02f, inactiveScaleFalloff = listOf(0.97f, 0.93f, 0.90f),
+        useSpringForScale = true,
+        fontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+        romanizedFontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+        romanizedFontStyle = FontStyle.Italic,
+        activeFontWeight = FontWeight.SemiBold, inactiveFontWeight = FontWeight.Medium,
+        lineHeightMultiplier = 1.36f, letterSpacing = 0.sp,
+        // Word-timed providers use the shared karaoke mask plus a restrained
+        // glow so the active handwritten word reads without washing out the line.
+        glowActiveWord = true,
+        wordGlowRadiusPx = 13f,
+        activeLineGlowRadiusPx = 7f,
+        activeWordGlowAlpha = 0.72f,
+        wordGlideEffect = true, wordWobbleEffect = true,
+        futureWordAlpha = 0.42f, passedWordAlpha = 1f,
+        romanizedTextAlpha = 0.76f, translatedTextAlpha = 0.56f,
+        scrollAnchorFraction = 0.50f, scrollDurationMs = 560f,
+        transitionDurationMs = 560,
+        transitionEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
     )
 
 }

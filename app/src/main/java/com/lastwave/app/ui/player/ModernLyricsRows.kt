@@ -990,9 +990,11 @@ internal fun LyricSubLine(
         } else {
             if (isActive) 0.82f else 0.45f
         }
-        val baseStyle = if (themeSpec?.romanizedFontStyle != null) {
-            style.copy(fontStyle = themeSpec.romanizedFontStyle)
-        } else style
+        val baseStyle = style.copy(
+            fontFamily = themeSpec?.romanizedFontFamily
+                ?: com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+            fontStyle = themeSpec?.romanizedFontStyle ?: FontStyle.Italic,
+        )
         val resolvedStyle = when {
             themeSpec?.subLineScaleMultiplier != null && parentStyle?.fontSize?.isSpecified == true -> {
                 val size = parentStyle.fontSize * themeSpec.subLineScaleMultiplier

@@ -16,6 +16,7 @@ import com.lastwave.app.playback.haptics.MusicHapticsIntensity
 import com.lastwave.app.playback.haptics.MusicHapticsMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.lastwave.app.ui.player.LyricsStyle
+import com.lastwave.app.ui.player.LyricsFont
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,6 +48,9 @@ data class CacheClearHistory(
     val clearedAtEpochMs: Long = 0L,
     val freedBytes: Long = 0L,
 )
+
+@Serializable
+data class ImportedLyricsFont(val id: String, val name: String, val filePath: String)
 
 
 /** Preferred lyrics source. Apple Music (syllable-synced) is the default:
@@ -251,6 +255,10 @@ data class MiscSettings(
     /** Scale factor applied to lyrics font size across both modern and classic views.
      *  Default 1.0f (100%), clamped between 0.7f (70%) and 1.5f (150%). */
     val lyricsFontScale: Float = 1.0f,
+    /** Typeface used by every lyrics renderer; Kalam is the bundled default. */
+    val lyricsFont: LyricsFont = LyricsFont.KALAM,
+    val importedLyricsFonts: List<ImportedLyricsFont> = emptyList(),
+    val selectedLyricsCustomFontId: String? = null,
     /** Synced and plain lyrics centred instead of following each row's singer side. */
     val lyricsCentered: Boolean = false,
     /** Blend the end of one queued track into the beginning of the next. */
@@ -318,6 +326,8 @@ data class MiscSettings(
     val addonEnabled: Boolean = true,
     /** Configured HTTP addons supporting multiple concurrent servers. */
     val httpAddons: List<HttpAddonConfig> = emptyList(),
+    /** Built-in JioSaavn streaming fallback (opt-in). */
+    val jioSaavnEnabled: Boolean = true,
     /** Ids of Home tab sections the user hid ([HomeSection.id]).
      *  Empty = everything visible. Unknown ids are dropped on read. */
     val hiddenHomeSections: Set<String> = emptySet(),
@@ -528,6 +538,9 @@ class SettingsPreferences @Inject constructor(
         val SPOTIFY_PLAYLISTS_SYNC_ENABLED = booleanPreferencesKey("lw_spotify_playlists_sync_enabled")
         val LYRICS_OFFSET_MS = longPreferencesKey("lw_lyrics_offset_ms")
         val LYRICS_FONT_SCALE = floatPreferencesKey("lw_lyrics_font_scale")
+        val LYRICS_FONT = stringPreferencesKey("lw_lyrics_font")
+        val IMPORTED_LYRICS_FONTS_JSON = stringPreferencesKey("lw_imported_lyrics_fonts_json")
+        val LYRICS_CUSTOM_FONT_ID = stringPreferencesKey("lw_lyrics_custom_font_id")
         val LYRICS_CENTERED = booleanPreferencesKey("lw_lyrics_centered")
         val APP_VOLUME = floatPreferencesKey("lw_app_volume")
         val APP_VOLUME_CAST_FIX_DONE = booleanPreferencesKey("lw_app_volume_cast_fix_done")
@@ -573,6 +586,7 @@ class SettingsPreferences @Inject constructor(
         val ADDON_NAME = stringPreferencesKey("lw_addon_name")
         val ADDON_ENABLED = booleanPreferencesKey("lw_addon_enabled")
         val HTTP_ADDONS_JSON = stringPreferencesKey("lw_http_addons_json")
+        val JIOSAAVN_ENABLED = booleanPreferencesKey("lw_jiosaavn_enabled")
         val CANVAS_ENABLED = booleanPreferencesKey("lw_canvas_enabled")
         val CANVAS_FULL_BLEED = booleanPreferencesKey("lw_canvas_full_bleed")
         val CANVAS_GRADIENT_BLUR_ENABLED = booleanPreferencesKey("lw_canvas_gradient_blur_enabled")
@@ -622,6 +636,11 @@ class SettingsPreferences @Inject constructor(
                 else -> emptyList()
             }
             val primaryAddon = resolvedAddons.firstOrNull { it.enabled } ?: resolvedAddons.firstOrNull()
+            val importedLyricsFonts = p.readSafely(Keys.IMPORTED_LYRICS_FONTS_JSON)
+                ?.let { raw ->
+                    runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<List<ImportedLyricsFont>>(raw) }
+                        .getOrDefault(emptyList())
+                } ?: emptyList()
 
             MiscSettings(
                 dynamicNowPlayingEnabled = p.readSafely(Keys.DYNAMIC_NOW_PLAYING) ?: false,
@@ -657,6 +676,10 @@ class SettingsPreferences @Inject constructor(
                 spotifyPlaylistsSyncEnabled = p.readSafely(Keys.SPOTIFY_PLAYLISTS_SYNC_ENABLED) ?: false,
                 lyricsOffsetMs = (p.readSafely(Keys.LYRICS_OFFSET_MS) ?: 0L).coerceIn(-10000L, 10000L),
                 lyricsFontScale = (p.readSafely(Keys.LYRICS_FONT_SCALE) ?: 1.0f).coerceIn(0.7f, 1.5f),
+                lyricsFont = LyricsFont.fromId(p.readSafely(Keys.LYRICS_FONT)),
+                importedLyricsFonts = importedLyricsFonts,
+                selectedLyricsCustomFontId = p.readSafely(Keys.LYRICS_CUSTOM_FONT_ID)
+                    ?.takeIf { selectedId -> importedLyricsFonts.any { it.id == selectedId } },
                 lyricsCentered = p.readSafely(Keys.LYRICS_CENTERED) ?: false,
                 crossfadeEnabled = p.readSafely(Keys.CROSSFADE_ENABLED) ?: false,
                 autoplaySimilarEnabled = p.readSafely(Keys.AUTOPLAY_SIMILAR_ENABLED) ?: true,
@@ -701,6 +724,7 @@ class SettingsPreferences @Inject constructor(
                 addonName = primaryAddon?.name ?: legacyName,
                 addonEnabled = primaryAddon?.enabled ?: legacyEnabled,
                 httpAddons = resolvedAddons,
+                jioSaavnEnabled = p.readSafely(Keys.JIOSAAVN_ENABLED) ?: true,
                 canvasEnabled = p.readSafely(Keys.CANVAS_ENABLED) ?: true,
                 canvasFullBleed = p.readSafely(Keys.CANVAS_FULL_BLEED) ?: true,
                 canvasGradientBlurEnabled = p.readSafely(Keys.CANVAS_GRADIENT_BLUR_ENABLED) ?: false,
@@ -778,6 +802,10 @@ class SettingsPreferences @Inject constructor(
     val httpAddons: StateFlow<List<HttpAddonConfig>> = settings
         .map { it.httpAddons }
         .stateIn(CoroutineScope(Dispatchers.IO + SupervisorJob()), SharingStarted.Eagerly, emptyList())
+
+    val jioSaavnEnabled: StateFlow<Boolean> = settings
+        .map { it.jioSaavnEnabled }
+        .stateIn(CoroutineScope(Dispatchers.IO + SupervisorJob()), SharingStarted.Eagerly, false)
 
     suspend fun addHttpAddon(url: String, name: String): HttpAddonConfig {
         val trimmedUrl = url.trim()
@@ -907,6 +935,10 @@ class SettingsPreferences @Inject constructor(
             prefs[Keys.HTTP_ADDONS_JSON] = Json.encodeToString(updated)
             syncLegacyAddonKeys(prefs, updated)
         }
+    }
+
+    suspend fun setJioSaavnEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.JIOSAAVN_ENABLED] = enabled }
     }
 
     suspend fun setDynamicNowPlaying(enabled: Boolean) {
@@ -1100,6 +1132,25 @@ class SettingsPreferences @Inject constructor(
 
     suspend fun setLyricsFontScale(scale: Float) {
         dataStore.edit { it[Keys.LYRICS_FONT_SCALE] = scale.coerceIn(0.7f, 1.5f) }
+    }
+
+    suspend fun setLyricsFont(font: LyricsFont) {
+        setLyricsFontSelection(font, null)
+    }
+
+    suspend fun setLyricsFontSelection(font: LyricsFont, customFontId: String?) {
+        dataStore.edit {
+            it[Keys.LYRICS_FONT] = font.id
+            if (font == LyricsFont.CUSTOM && !customFontId.isNullOrBlank()) {
+                it[Keys.LYRICS_CUSTOM_FONT_ID] = customFontId
+            } else {
+                it.remove(Keys.LYRICS_CUSTOM_FONT_ID)
+            }
+        }
+    }
+
+    suspend fun setImportedLyricsFonts(fonts: List<ImportedLyricsFont>) {
+        dataStore.edit { it[Keys.IMPORTED_LYRICS_FONTS_JSON] = Json.encodeToString(fonts) }
     }
 
     suspend fun setLyricsCentered(centered: Boolean) {

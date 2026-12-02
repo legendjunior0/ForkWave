@@ -827,6 +827,11 @@ internal fun ExpandedPlayer(
         onSetLyricsOffsetMs = viewModel::setLyricsOffsetMs,
         lyricsFontScale = settings.lyricsFontScale,
         onSetLyricsFontScale = viewModel::setLyricsFontScale,
+        lyricsFont = settings.lyricsFont,
+        onSetLyricsFont = viewModel::setLyricsFont,
+        lyricsCustomFontPath = settings.importedLyricsFonts
+            .firstOrNull { it.id == settings.selectedLyricsCustomFontId }?.filePath,
+        onOpenLyricsFontStyle = viewModel::navigateToLyricsFontStyle,
         lyricsCentered = settings.lyricsCentered,
         onSetLyricsCentered = viewModel::setLyricsCentered,
         lyricsButtonsAutoHideSeconds = settings.lyricsButtonsAutoHideSeconds,

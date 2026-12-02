@@ -162,8 +162,11 @@ import java.util.Locale
 internal fun ModernPlainLyricsView(
     plainLyrics: String,
     lyricsFontScale: Float = 1f,
+    lyricsFont: LyricsFont = LyricsFont.KALAM,
+    lyricsCustomFontPath: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    val selectedLyricsFontFamily = rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
     val isRtl = remember(plainLyrics) { isRtlText(plainLyrics) }
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
@@ -195,11 +198,7 @@ internal fun ModernPlainLyricsView(
             Text(
                 text = plainLyrics,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFamily = if (MaterialTheme.typography.bodyLarge.fontFamily != androidx.compose.ui.text.font.FontFamily.Default) {
-                        com.lastwave.app.ui.theme.lyricsBackingFontFamily(com.lastwave.app.ui.theme.LocalUseBoldFont.current)
-                    } else {
-                        androidx.compose.ui.text.font.FontFamily.Default
-                    },
+                    fontFamily = selectedLyricsFontFamily,
                     fontSize = (28f * lyricsFontScale).sp,
                     lineHeight = (40f * lyricsFontScale).sp,
                     fontWeight = FontWeight.Bold,

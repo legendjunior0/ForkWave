@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -241,9 +241,14 @@ internal fun formatTimer(totalSeconds: Long): String {
 }
 
 @Composable
-fun ProfileAvatar(avatarUrl: String?, modifier: Modifier = Modifier) {
+fun ProfileAvatar(
+    avatarUrl: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
+) {
     Box(
         modifier = modifier
+            .combinedClickable(onClick = onClick)
             .border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
             .padding(2.dp),
         contentAlignment = Alignment.Center,

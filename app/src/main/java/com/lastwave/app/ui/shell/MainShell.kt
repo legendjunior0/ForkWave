@@ -142,6 +142,9 @@ import com.lastwave.app.ui.common.AmbientAnimationsGate
 import com.lastwave.app.ui.common.ExpressiveMotion
 import com.lastwave.app.ui.common.PredictiveBackScreen
 import com.lastwave.app.ui.common.adaptiveContentWidth
+import com.lastwave.app.data.local.RecommendationSource
+import com.lastwave.app.ui.settings.RecommendationSourceDialog
+import com.lastwave.app.ui.settings.YouTubeChannelSheet
 import com.lastwave.app.ui.feed.FeedScreen
 import com.lastwave.app.ui.home.HomeScreen
 import com.lastwave.app.ui.player.LocalChromeCollapse
@@ -170,6 +173,7 @@ import com.lastwave.app.ui.theme.isLiquidGlassBackdropSupported
 import com.lastwave.app.ui.theme.liquidGlassSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Job
 import io.github.fletchmckee.liquid.liquefiable
 import io.github.fletchmckee.liquid.rememberLiquidState
@@ -181,10 +185,62 @@ class MainShellViewModel @Inject constructor(
     val appUpdateManager: com.lastwave.app.data.update.AppUpdateManager,
     val ytAuthManager: com.lastwave.app.data.ytmusic.YtMusicAuthManager,
     val settingsPreferences: com.lastwave.app.data.local.SettingsPreferences,
+    private val innerTube: com.lastwave.app.data.music.InnerTubeMusicApi,
+    private val spotifyPreferences: com.lastwave.app.data.spotify.SpotifyPreferences,
 ) : ViewModel() {
     val updateInfo = appUpdateManager.updateInfo
     val ytConnection = ytAuthManager.connection
     val settings = settingsPreferences.settings
+    val spotifyConnected = spotifyPreferences.isConnected
+    private val _quickYtChannels = kotlinx.coroutines.flow.MutableStateFlow<List<com.lastwave.app.data.music.YtChannelOption>>(emptyList())
+    val quickYtChannels = _quickYtChannels
+    private val _quickYtChannelsLoading = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val quickYtChannelsLoading = _quickYtChannelsLoading
+    fun loadQuickYtChannels() {
+        if (_quickYtChannelsLoading.value) return
+        viewModelScope.launch {
+            _quickYtChannelsLoading.value = true
+            try { _quickYtChannels.value = innerTube.fetchAvailableChannels() }
+            finally { _quickYtChannelsLoading.value = false }
+        }
+    }
+    fun selectQuickYtChannel(channel: com.lastwave.app.data.music.YtChannelOption) {
+        viewModelScope.launch {
+            ytAuthManager.selectChannel(channel)
+            _quickYtChannels.value = _quickYtChannels.value.map {
+                it.copy(isActive = it.channelId == channel.channelId &&
+                    it.authUserIndex == channel.authUserIndex && it.pageId == channel.pageId)
+            }
+        }
+    }
+    fun setQuickRecommendationSource(source: RecommendationSource) {
+        viewModelScope.launch {
+            if (source != RecommendationSource.SPOTIFY || spotifyPreferences.isConnected.first()) {
+                settingsPreferences.setRecommendationSource(source)
+            }
+        }
+    }
+    private val _accountCycle = kotlinx.coroutines.flow.MutableStateFlow<List<com.lastwave.app.data.music.YtChannelOption>>(emptyList())
+
+    fun cycleYouTubeAccount(direction: Int) {
+        viewModelScope.launch {
+            val options = _accountCycle.value.ifEmpty {
+                innerTube.fetchAvailableChannels().also { _accountCycle.value = it }
+            }
+            if (options.size < 2) return@launch
+            val current = ytAuthManager.connection.value
+            val index = options.indexOfFirst {
+                it.pageId == current.pageId &&
+                    it.channelId == current.onBehalfOfUser &&
+                    it.authUserIndex == current.authUserIndex
+            }.let { if (it < 0) 0 else it }
+            val nextIndex = (index + direction).mod(options.size)
+            ytAuthManager.selectChannel(options[nextIndex])
+            _accountCycle.value = options.mapIndexed { i, option ->
+                option.copy(isActive = i == nextIndex)
+            }
+        }
+    }
 
     fun dismissUpdate(version: String) {
         appUpdateManager.dismissUpdate(version)
@@ -300,6 +356,11 @@ fun MainShell(
     var customDurationText by remember { mutableStateOf("") }
     val ytConnection by mainShellViewModel.ytConnection.collectAsStateWithLifecycle()
     val settings by mainShellViewModel.settings.collectAsStateWithLifecycle(initialValue = null)
+    val quickYtChannels by mainShellViewModel.quickYtChannels.collectAsStateWithLifecycle()
+    val quickYtChannelsLoading by mainShellViewModel.quickYtChannelsLoading.collectAsStateWithLifecycle()
+    val spotifyConnected by mainShellViewModel.spotifyConnected.collectAsStateWithLifecycle(initialValue = false)
+    var showQuickYtChannelSheet by remember { mutableStateOf(false) }
+    var showRecommendationSourceDialog by remember { mutableStateOf(false) }
     var promptDismissedThisSession by rememberSaveable { mutableStateOf(false) }
     var joinSupportDismissedThisSession by rememberSaveable { mutableStateOf(false) }
 
@@ -617,6 +678,33 @@ fun MainShell(
         }
     }
 
+    if (showQuickYtChannelSheet) {
+        YouTubeChannelSheet(
+            channels = quickYtChannels,
+            isLoading = quickYtChannelsLoading,
+            selectedChannelId = ytConnection.onBehalfOfUser,
+            selectedAuthUser = ytConnection.authUserIndex,
+            selectedPageId = ytConnection.pageId,
+            onReload = mainShellViewModel::loadQuickYtChannels,
+            onSelect = {
+                mainShellViewModel.selectQuickYtChannel(it)
+                showQuickYtChannelSheet = false
+            },
+            onDismiss = { showQuickYtChannelSheet = false },
+        )
+    }
+    if (showRecommendationSourceDialog) {
+        RecommendationSourceDialog(
+            current = settings?.recommendationSource ?: RecommendationSource.YOUTUBE_MUSIC,
+            spotifyConnected = spotifyConnected,
+            onSelect = {
+                mainShellViewModel.setQuickRecommendationSource(it)
+                showRecommendationSourceDialog = false
+            },
+            onDismiss = { showRecommendationSourceDialog = false },
+        )
+    }
+
     if (showAccountMenu) {
         ModalBottomSheet(
             onDismissRequest = { showAccountMenu = false },
@@ -683,7 +771,52 @@ fun MainShell(
                     }
                 }
 
-                // 2. Jam
+                // 2. Switch YouTube account/channel — reuses the Settings channel picker.
+                Surface(
+                    onClick = {
+                        mainShellViewModel.loadQuickYtChannels()
+                        showQuickYtChannelSheet = true
+                        showAccountMenu = false
+                    },
+                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.MIDDLE),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Group, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Switch account", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("Choose another YouTube Music channel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                // 3. Recommendation provider — the same source selector used in Settings.
+                Surface(
+                    onClick = {
+                        showRecommendationSourceDialog = true
+                        showAccountMenu = false
+                    },
+                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.MIDDLE),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Recommendations", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("Switch recommendation source", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                // 4. Jam
                 Surface(
                     onClick = {
                         showAccountMenu = false
@@ -719,7 +852,7 @@ fun MainShell(
                     }
                 }
 
-                // 3. Listening stats
+                // 5. Listening stats
                 Surface(
                     onClick = {
                         showAccountMenu = false
@@ -755,7 +888,7 @@ fun MainShell(
                     }
                 }
 
-                // 4. Cast
+                // 6. Cast
                 val castAvailable = remember(musicPlayer) { musicPlayer.initializeCast() }
                 var routeButton by remember { mutableStateOf<androidx.mediarouter.app.MediaRouteButton?>(null) }
                 Surface(
@@ -807,7 +940,7 @@ fun MainShell(
                     }
                 }
 
-                // 5. Sleep timer
+                // 7. Sleep timer
                 Surface(
                     onClick = {
                         showAccountMenu = false

@@ -23,3 +23,5 @@ plugins {
 tasks.register("clean", Delete::class) {
     delete(rootProject.layout.buildDirectory)
 }
+
+// CI trigger: build the updated ForkWave application ID.

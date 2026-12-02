@@ -368,6 +368,10 @@ internal fun FullPlayer(
     onSetLyricsOffsetMs: ((Long) -> Unit)? = null,
     lyricsFontScale: Float = 1.0f,
     onSetLyricsFontScale: ((Float) -> Unit)? = null,
+    lyricsFont: LyricsFont = LyricsFont.KALAM,
+    onSetLyricsFont: ((LyricsFont) -> Unit)? = null,
+    lyricsCustomFontPath: String? = null,
+    onOpenLyricsFontStyle: () -> Unit = {},
     lyricsCentered: Boolean = false,
     onSetLyricsCentered: ((Boolean) -> Unit)? = null,
     /** 0 = floating lyrics buttons never auto-hide; 2..10 = idle seconds. */
@@ -959,9 +963,10 @@ internal fun FullPlayer(
                         label = "playerLyricsArtBlur",
                     )
                     val lyricsArtBlurModifier = Modifier.graphicsLayer {
-                        val radius = 6.dp.toPx() * lyricsArtBlur.value
+                        val radius = 9.dp.toPx() * lyricsArtBlur.value // +50% blur radius
+                        val expandedBottom = heroBottomPx + (heroBottomPx - heroTopPx).coerceAtLeast(0f) * 0.25f
                         renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radius > 0.5f && heroBottomPx > heroTopPx) {
-                            lyricsAreaBlur(radius, heroTopPx, heroBottomPx, feather = 24.dp.toPx())
+                            lyricsAreaBlur(radius, heroTopPx, expandedBottom.coerceAtMost(bgHeight), feather = 24.dp.toPx())
                         } else null
                     }
                     val isTallCanvas = remember(activeCanvas, canvasAspect, canvasGradientBlurEnabled) {
@@ -1432,6 +1437,10 @@ internal fun FullPlayer(
                                     lyricsOffsetMs = lyricsOffsetMs,
                                     lyricsFontScale = lyricsFontScale,
                                     onLyricsFontScaleChange = onSetLyricsFontScale ?: {},
+                                    lyricsFont = lyricsFont,
+                                    onLyricsFontChange = onSetLyricsFont ?: {},
+                                    lyricsCustomFontPath = lyricsCustomFontPath,
+                                    onOpenLyricsFontStyle = onOpenLyricsFontStyle,
                                     controlsAutoHideSeconds = lyricsButtonsAutoHideSeconds,
                                     controlsVisibleState = lyricsControlsVisible,
                                     onControlsVisibleChange = { lyricsControlsVisible = it },
@@ -1805,6 +1814,8 @@ internal fun FullPlayer(
                                                 progressState = progressState,
                                                 lyricsOffsetMs = lyricsOffsetMs,
                                                 fontScale = playerLyricsUi.fontScale,
+                                                lyricsFont = lyricsFont,
+                                                lyricsCustomFontPath = lyricsCustomFontPath,
                                                 subLines = playerLyricsUi.subLines,
                                                 displayMode = playerLyricsUi.displayMode,
                                                 onRetry = onRetryLyrics,
@@ -1995,6 +2006,7 @@ internal fun FullPlayer(
                                                     primaryColor = ambientColor,
                                                     onOpenFullLyrics = { onTabChange(FullPlayerTab.LYRICS) },
                                                     onLyricsFontScaleChange = onSetLyricsFontScale ?: {},
+                                                    onOpenLyricsFontStyle = onOpenLyricsFontStyle,
                                                     onOpenLyricsOffset = { showLyricsOffsetDialog = true },
                                                     lyricsProviderStatuses = lyricsProviderStatuses,
                                                     onProbeLyricsProviders = onProbeLyricsProviders,

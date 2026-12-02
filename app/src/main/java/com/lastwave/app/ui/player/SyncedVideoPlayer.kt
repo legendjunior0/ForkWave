@@ -15,7 +15,7 @@ import com.lastwave.app.ui.common.ExpressiveMotion
 import kotlinx.coroutines.Job
 import android.content.ContextWrapper
 import android.util.Log
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -412,7 +412,7 @@ fun SyncedCoverVideoPlayer(
         videoPlayer.addListener(listener)
         onDispose {
             videoPlayer.removeListener(listener)
-            videoPlayer.clearVideoSurfaceView(null)
+            videoPlayer.clearVideoTextureView(null)
             // Do NOT release – the ViewModel owns the player's lifecycle
             videoPlayer.playWhenReady = false
         }
@@ -572,16 +572,16 @@ fun SyncedCoverVideoPlayer(
                 AndroidView(
                     modifier = Modifier.aspectRatio(videoAspectRatio),
                     factory = { viewContext ->
-                        SurfaceView(viewContext).apply {
+                        TextureView(viewContext).apply {
                             layoutParams = FrameLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
-                            videoPlayer.setVideoSurfaceView(this)
+                            videoPlayer.setVideoTextureView(this)
                         }
                     },
-                    update = { surfaceView ->
-                        videoPlayer.setVideoSurfaceView(surfaceView)
+                    update = { textureView ->
+                        videoPlayer.setVideoTextureView(textureView)
                     },
                 )
                 if (isBuffering) {
@@ -923,7 +923,7 @@ fun FullscreenLandscapeVideoStage(
         videoPlayer.addListener(listener)
         onDispose {
             videoPlayer.removeListener(listener)
-            videoPlayer.clearVideoSurfaceView(null)
+            videoPlayer.clearVideoTextureView(null)
             // Do NOT release – the ViewModel owns the player's lifecycle
             videoPlayer.playWhenReady = false
         }
@@ -1075,16 +1075,16 @@ fun FullscreenLandscapeVideoStage(
                 AndroidView(
                     modifier = Modifier.aspectRatio(videoAspectRatio),
                     factory = { viewContext ->
-                        SurfaceView(viewContext).apply {
+                        TextureView(viewContext).apply {
                             layoutParams = FrameLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
-                            videoPlayer.setVideoSurfaceView(this)
+                            videoPlayer.setVideoTextureView(this)
                         }
                     },
-                    update = { surfaceView ->
-                        videoPlayer.setVideoSurfaceView(surfaceView)
+                    update = { textureView ->
+                        videoPlayer.setVideoTextureView(textureView)
                     },
                 )
                 if (isBuffering) {
@@ -1468,3 +1468,7 @@ fun FullscreenLandscapeVideoStage(
     }
     VideoCandidatePickerDialog(viewModel, track)
 }
+
+
+/** Apply the four-edge blur directly to the TextureView so video frames are included. */
+

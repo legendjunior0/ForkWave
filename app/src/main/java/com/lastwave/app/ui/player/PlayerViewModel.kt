@@ -382,6 +382,10 @@ class PlayerViewModel @Inject constructor(
     fun navigateToDownloads() {
         routeNavigator.navigateTo(com.lastwave.app.ui.navigation.Screen.Downloads.route)
     }
+
+    fun navigateToLyricsFontStyle() {
+        routeNavigator.navigateTo(com.lastwave.app.ui.navigation.Screen.LyricsFontStyle.route)
+    }
     private val _customPlaylists = MutableStateFlow<List<SavedPlaylist>>(emptyList())
     val customPlaylists = _customPlaylists.asStateFlow()
     val offlinePlaylists = localOfflineRepository.playlists
@@ -432,6 +436,12 @@ class PlayerViewModel @Inject constructor(
     fun setLyricsFontScale(scale: Float) {
         viewModelScope.launch {
             settingsPreferences.setLyricsFontScale(scale)
+        }
+    }
+
+    fun setLyricsFont(font: LyricsFont) {
+        viewModelScope.launch {
+            settingsPreferences.setLyricsFont(font)
         }
     }
 
