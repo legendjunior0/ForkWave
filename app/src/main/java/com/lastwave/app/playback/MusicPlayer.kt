@@ -4492,7 +4492,7 @@ class MusicPlayer @Inject constructor(
                 val prepared = preparedStreams.values.firstOrNull {
                     it.cacheKey.startsWith("jiosaavn:${track.mediaIdKey()}:") ||
                         it.cacheKey.startsWith("lossless:${track.mediaIdKey()}:") ||
-                        it.youtubeCandidate?.videoId == track.videoId
+                        track.videoId?.let { videoId -> it.youtubeCandidate?.videoId == videoId } == true
                 }?.takeIf { !it.isExpired() && isStreamAllowedForQuality(it, quality, settings) }
                 val stream = prepared ?: withTimeoutOrNull(25_000L) {
                     runCatching {
