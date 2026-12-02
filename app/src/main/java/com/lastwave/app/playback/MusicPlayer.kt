@@ -4481,7 +4481,6 @@ class MusicPlayer @Inject constructor(
             index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
             if (index == C.INDEX_UNSET || index == player.currentMediaItemIndex) break
         }
-        cacheUpcomingSongs(nextIndex)
         if (upcoming.isEmpty()) return
         val generation = playRequestGeneration.get()
         queueAheadCacheJob?.cancel()
@@ -4581,6 +4580,7 @@ class MusicPlayer @Inject constructor(
             if (track.playbackUrl != null || track.title.isBlank() || track.artist.isBlank()) continue
             upcoming += track
         }
+        cacheUpcomingSongs(nextIndex)
         if (upcoming.isEmpty()) return
         val generation = playRequestGeneration.get()
         searchWarmJob?.cancel()
