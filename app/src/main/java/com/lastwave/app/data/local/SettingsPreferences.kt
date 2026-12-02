@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.lastwave.app.playback.haptics.MusicHapticsConfig
+import com.lastwave.app.data.addon.AddonProtocol
+import com.lastwave.app.data.addon.AddonSetting
 import com.lastwave.app.playback.haptics.MusicHapticsEngineMode
 import com.lastwave.app.playback.haptics.MusicHapticsIntensity
 import com.lastwave.app.playback.haptics.MusicHapticsMode
@@ -41,6 +43,16 @@ data class HttpAddonConfig(
     val url: String = "",
     val name: String = "",
     val enabled: Boolean = true,
+    /** "lastwave" or "bitchord"; old saved entries remain LastWave-compatible. */
+    val protocol: String = AddonProtocol.LASTWAVE,
+    /** BitChord addon manifest settings, including its quality select and defaults. */
+    val addonSettings: List<AddonSetting> = emptyList(),
+    val pickedQuality: String? = null,
+    /** BitChord's client-side checkValidLossless gate; enabled by default for the user's misreported route. */
+    val requiresLosslessOutput: Boolean = false,
+    val assumeLosslessOutput: Boolean = true,
+    val allowDownloads: Boolean = true,
+    val requiresBitChordAuth: Boolean = false,
 )
 
 data class CacheClearHistory(
@@ -787,14 +799,34 @@ class SettingsPreferences @Inject constructor(
         .map { it.httpAddons }
         .stateIn(CoroutineScope(Dispatchers.IO + SupervisorJob()), SharingStarted.Eagerly, emptyList())
 
-    suspend fun addHttpAddon(url: String, name: String): HttpAddonConfig {
+    val jioSaavnEnabled: StateFlow<Boolean> = settings
+        .map { it.jioSaavnEnabled }
+        .stateIn(CoroutineScope(Dispatchers.IO + SupervisorJob()), SharingStarted.Eagerly, false)
+
+    suspend fun addHttpAddon(
+        url: String,
+        name: String,
+        protocol: String = AddonProtocol.LASTWAVE,
+        addonSettings: List<AddonSetting> = emptyList(),
+        requiresLosslessOutput: Boolean = false,
+        allowDownloads: Boolean = true,
+        requiresBitChordAuth: Boolean = false,
+    ): HttpAddonConfig {
         val trimmedUrl = url.trim()
         val trimmedName = name.trim().ifBlank { "HTTP Addon" }
+        val qualityOptions = addonSettings.firstOrNull { it.key == "quality" }?.options.orEmpty()
         val newEntry = HttpAddonConfig(
             id = java.util.UUID.randomUUID().toString(),
             url = trimmedUrl,
             name = trimmedName,
             enabled = true,
+            protocol = AddonProtocol.normalize(protocol),
+            addonSettings = addonSettings,
+            pickedQuality = qualityOptions.firstOrNull()?.stringValue,
+            requiresLosslessOutput = requiresLosslessOutput,
+            assumeLosslessOutput = true,
+            allowDownloads = allowDownloads,
+            requiresBitChordAuth = requiresBitChordAuth,
         )
         dataStore.edit { prefs ->
             val current = getCurrentAddons(prefs)
@@ -805,17 +837,54 @@ class SettingsPreferences @Inject constructor(
         return newEntry
     }
 
-    suspend fun updateHttpAddon(id: String, url: String, name: String?) {
+    suspend fun updateHttpAddon(
+        id: String,
+        url: String,
+        name: String?,
+        protocol: String? = null,
+        addonSettings: List<AddonSetting>? = null,
+        requiresLosslessOutput: Boolean? = null,
+        allowDownloads: Boolean? = null,
+        requiresBitChordAuth: Boolean? = null,
+    ) {
         dataStore.edit { prefs ->
             val current = getCurrentAddons(prefs)
             val updated = current.map {
                 if (it.id == id) {
+                    val nextSettings = addonSettings ?: it.addonSettings
+                    val validQualityValues = nextSettings.firstOrNull { setting -> setting.key == "quality" }
+                        ?.options.orEmpty().mapNotNull { option -> option.stringValue }
                     it.copy(
                         url = url.trim(),
-                        name = name?.trim()?.ifBlank { it.name } ?: it.name
+                        name = name?.trim()?.ifBlank { it.name } ?: it.name,
+                        protocol = protocol?.let(AddonProtocol::normalize) ?: it.protocol,
+                        addonSettings = nextSettings,
+                        pickedQuality = it.pickedQuality?.takeIf { value -> value in validQualityValues }
+                            ?: validQualityValues.firstOrNull(),
+                        requiresLosslessOutput = requiresLosslessOutput ?: it.requiresLosslessOutput,
+                        allowDownloads = allowDownloads ?: it.allowDownloads,
+                        requiresBitChordAuth = requiresBitChordAuth ?: it.requiresBitChordAuth,
                     )
                 } else it
             }
+            prefs[Keys.HTTP_ADDONS_JSON] = Json.encodeToString(updated)
+            syncLegacyAddonKeys(prefs, updated)
+        }
+    }
+
+    suspend fun setHttpAddonPickedQuality(id: String, pickedQuality: String?) {
+        dataStore.edit { prefs ->
+            val current = getCurrentAddons(prefs)
+            val updated = current.map { if (it.id == id) it.copy(pickedQuality = pickedQuality) else it }
+            prefs[Keys.HTTP_ADDONS_JSON] = Json.encodeToString(updated)
+            syncLegacyAddonKeys(prefs, updated)
+        }
+    }
+
+    suspend fun setHttpAddonAssumeLosslessOutput(id: String, enabled: Boolean) {
+        dataStore.edit { prefs ->
+            val current = getCurrentAddons(prefs)
+            val updated = current.map { if (it.id == id) it.copy(assumeLosslessOutput = enabled) else it }
             prefs[Keys.HTTP_ADDONS_JSON] = Json.encodeToString(updated)
             syncLegacyAddonKeys(prefs, updated)
         }
