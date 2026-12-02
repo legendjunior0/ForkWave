@@ -256,55 +256,47 @@ fun ModernLyricsPanel(
 
     // A new track, newly fetched lyrics or a different target language all
     // invalidate whatever was computed for the old ones.
-    LaunchedEffect(translationTrackKey, translationLanguage, translatableLines) {
-        translationJob?.cancel()
-        romanizationJob?.cancel()
-        translationJob = null
-        romanizationJob = null
-        translationLoading = false
-        romanizationLoading = false
-        translationReady = null
-        // Keep the selected script mode across tracks and lyric renderer changes.
-        // Clear only the old track's text/cache; the following effect eagerly
-        // prepares the active mode for the newly playing song.
-        visibleSubLines = null
-        subReveal.snapTo(0f)
-        val embedded = translatableLines?.takeIf { list ->
-            list.any { !it.transliteration.isNullOrBlank() }
-        }?.map { it.transliteration }
-        romanizationReady = embedded
-    }
-
+    // Prepare both alternate scripts as soon as this track's timed lyrics
+    // arrive, during playback—not only after the user opens the options menu.
+    // LyricsTranslation caches by track/language, so the buttons can switch
+    // immediately after this warm-up and subsequent revisits are cache hits.
     LaunchedEffect(translationTrackKey, translationLanguage, translatableLines) {
         val lines = translatableLines ?: return@LaunchedEffect
-        when (displayMode) {
-            LyricsDisplayMode.Romanized -> {
-                if (romanizationReady == null) {
-                    romanizationLoading = true
-                    try {
-                        when (val result = LyricsTranslation.romanize(translationTrackKey, lines)) {
-                            is LyricsTranslation.RomanizationResult.Romanized -> romanizationReady = result.subLines
-                            LyricsTranslation.RomanizationResult.AlreadyRomanized -> showLyricsToast(translationContext.getString(R.string.ly_toast_already_romanized))
-                            LyricsTranslation.RomanizationResult.Unavailable -> showLyricsToast(translationContext.getString(R.string.ly_toast_romanization_unavailable))
-                        }
-                    } finally { romanizationLoading = false }
-                }
-            }
-            LyricsDisplayMode.Translated -> {
-                if (translationReady == null) {
-                    translationLoading = true
-                    try {
-                        when (val result = LyricsTranslation.translate(translationTrackKey, lines, targetLanguage)) {
-                            is LyricsTranslation.Result.Translated -> translationReady = result.subLines
-                            is LyricsTranslation.Result.SameLanguage -> showLyricsToast(
+        kotlinx.coroutines.coroutineScope {
+            if (translationReady == null) launch {
+                translationLoading = true
+                try {
+                    when (val result = LyricsTranslation.translate(translationTrackKey, lines, targetLanguage)) {
+                        is LyricsTranslation.Result.Translated -> translationReady = result.subLines
+                        is LyricsTranslation.Result.SameLanguage -> {
+                            translationReady = lines.map { it.text }
+                            if (displayMode == LyricsDisplayMode.Translated) showLyricsToast(
                                 translationContext.getString(R.string.ly_toast_already_language, translationLanguageName(result.language, Locale.getDefault())),
                             )
-                            LyricsTranslation.Result.Unavailable -> showLyricsToast(translationContext.getString(R.string.ly_toast_translation_unavailable))
                         }
-                    } finally { translationLoading = false }
-                }
+                        LyricsTranslation.Result.Unavailable -> if (displayMode == LyricsDisplayMode.Translated) {
+                            showLyricsToast(translationContext.getString(R.string.ly_toast_translation_unavailable))
+                        }
+                    }
+                } finally { translationLoading = false }
             }
-            LyricsDisplayMode.Original -> Unit
+            if (romanizationReady == null) launch {
+                romanizationLoading = true
+                try {
+                    when (val result = LyricsTranslation.romanize(translationTrackKey, lines)) {
+                        is LyricsTranslation.RomanizationResult.Romanized -> romanizationReady = result.subLines
+                        LyricsTranslation.RomanizationResult.AlreadyRomanized -> {
+                            romanizationReady = lines.map { it.text }
+                            if (displayMode == LyricsDisplayMode.Romanized) {
+                                showLyricsToast(translationContext.getString(R.string.ly_toast_already_romanized))
+                            }
+                        }
+                        LyricsTranslation.RomanizationResult.Unavailable -> if (displayMode == LyricsDisplayMode.Romanized) {
+                            showLyricsToast(translationContext.getString(R.string.ly_toast_romanization_unavailable))
+                        }
+                    }
+                } finally { romanizationLoading = false }
+            }
         }
     }
 
@@ -351,39 +343,36 @@ fun ModernLyricsPanel(
         when {
             lines == null -> Unit
             displayMode == LyricsDisplayMode.Translated -> {
-                // Turning the mode off abandons the other mode's in-flight
-                // load too: the user has moved on from both scripts.
                 cancelRomanizationLoad()
                 displayMode = LyricsDisplayMode.Original
             }
-            translationReady != null -> {
+            else -> {
                 cancelRomanizationLoad()
+                // Flip the shared mode immediately; the prefetch or cached
+                // result populates the sub-line without requiring a second tap.
                 displayMode = LyricsDisplayMode.Translated
-            }
-            !translationLoading -> {
-                cancelRomanizationLoad()
-                translationLoading = true
-                translationJob = translationScope.launch {
-                    try {
-                        when (val result = LyricsTranslation.translate(translationTrackKey, lines, targetLanguage)) {
-                            is LyricsTranslation.Result.Translated -> {
-                                translationReady = result.subLines
-                                displayMode = LyricsDisplayMode.Translated
+                if (translationReady == null && !translationLoading) {
+                    translationLoading = true
+                    translationJob = translationScope.launch {
+                        try {
+                            when (val result = LyricsTranslation.translate(translationTrackKey, lines, targetLanguage)) {
+                                is LyricsTranslation.Result.Translated -> translationReady = result.subLines
+                                is LyricsTranslation.Result.SameLanguage -> {
+                                    translationReady = lines.map { it.text }
+                                    showLyricsToast(translationContext.getString(
+                                        R.string.ly_toast_already_language,
+                                        translationLanguageName(result.language, Locale.getDefault()),
+                                    ))
+                                }
+                                LyricsTranslation.Result.Unavailable -> showLyricsToast(
+                                    translationContext.getString(R.string.ly_toast_translation_unavailable),
+                                )
                             }
-                            is LyricsTranslation.Result.SameLanguage -> showLyricsToast(
-                                translationContext.getString(
-                                    R.string.ly_toast_already_language,
-                                    translationLanguageName(result.language, Locale.getDefault()),
-                                ),
-                            )
-                            LyricsTranslation.Result.Unavailable -> showLyricsToast(
-                                translationContext.getString(R.string.ly_toast_translation_unavailable),
-                            )
-                        }
-                    } finally {
-                        if (translationJob === coroutineContext[Job]) {
-                            translationLoading = false
-                            translationJob = null
+                        } finally {
+                            if (translationJob === coroutineContext[Job]) {
+                                translationLoading = false
+                                translationJob = null
+                            }
                         }
                     }
                 }
@@ -399,31 +388,28 @@ fun ModernLyricsPanel(
                 cancelTranslationLoad()
                 displayMode = LyricsDisplayMode.Original
             }
-            romanizationReady != null -> {
+            else -> {
                 cancelTranslationLoad()
                 displayMode = LyricsDisplayMode.Romanized
-            }
-            !romanizationLoading -> {
-                cancelTranslationLoad()
-                romanizationLoading = true
-                romanizationJob = translationScope.launch {
-                    try {
-                        when (val result = LyricsTranslation.romanize(translationTrackKey, lines)) {
-                            is LyricsTranslation.RomanizationResult.Romanized -> {
-                                romanizationReady = result.subLines
-                                displayMode = LyricsDisplayMode.Romanized
+                if (romanizationReady == null && !romanizationLoading) {
+                    romanizationLoading = true
+                    romanizationJob = translationScope.launch {
+                        try {
+                            when (val result = LyricsTranslation.romanize(translationTrackKey, lines)) {
+                                is LyricsTranslation.RomanizationResult.Romanized -> romanizationReady = result.subLines
+                                is LyricsTranslation.RomanizationResult.AlreadyRomanized -> {
+                                    romanizationReady = lines.map { it.text }
+                                    showLyricsToast(translationContext.getString(R.string.ly_toast_already_romanized))
+                                }
+                                LyricsTranslation.RomanizationResult.Unavailable -> showLyricsToast(
+                                    translationContext.getString(R.string.ly_toast_romanization_unavailable),
+                                )
                             }
-                            LyricsTranslation.RomanizationResult.AlreadyRomanized -> showLyricsToast(
-                                translationContext.getString(R.string.ly_toast_already_romanized),
-                            )
-                            LyricsTranslation.RomanizationResult.Unavailable -> showLyricsToast(
-                                translationContext.getString(R.string.ly_toast_romanization_unavailable),
-                            )
-                        }
-                    } finally {
-                        if (romanizationJob === coroutineContext[Job]) {
-                            romanizationLoading = false
-                            romanizationJob = null
+                        } finally {
+                            if (romanizationJob === coroutineContext[Job]) {
+                                romanizationLoading = false
+                                romanizationJob = null
+                            }
                         }
                     }
                 }
