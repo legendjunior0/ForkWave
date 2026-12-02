@@ -68,8 +68,28 @@ internal fun AetherLyricsRenderer(
         derivedStateOf { position.longValue }
     }
     val displayLines = remember(lines) { lines.map(::includeBackingSyllables) }
-    val script = remember(displayLines, durationMs) {
-        LineScript.synced(displayLines, durationMs.takeIf { it > 0L })
+
+    // Handwriting must write the selected lyric text itself. Do not keep the
+    // source-script path and paint romanisation/translation as a second caption.
+    // Constellation receives the original displayLines unchanged.
+    val handwritingLines = remember(displayLines, displayMode, subLines) {
+        if (displayMode == LyricsDisplayMode.Original) {
+            displayLines
+        } else {
+            displayLines.mapIndexed { index, line ->
+                val alternate = subLines?.getOrNull(index)
+                    ?: if (displayMode == LyricsDisplayMode.Romanized) {
+                        lines.getOrNull(index)?.transliteration
+                    } else {
+                        null
+                    }
+                if (alternate.isNullOrBlank()) line
+                else line.copy(text = alternate.trim(), syllables = emptyList())
+            }
+        }
+    }
+    val script = remember(handwritingLines, durationMs) {
+        LineScript.synced(handwritingLines, durationMs.takeIf { it > 0L })
     }
 
     Box(modifier.fillMaxSize()) {
@@ -111,7 +131,12 @@ internal fun AetherLyricsRenderer(
                 LyricsDisplayMode.Romanized -> subLines?.getOrNull(activeIndex)
                     ?: lines.getOrNull(activeIndex)?.transliteration
             }?.takeIf { it.isNotBlank() }
-            if (translated != null && lyricsStyle != LyricsStyle.CONSTELLATIONS) {
+            // The handwriting renderer already writes the selected script into
+            // its path. Only ordinary lyrics may show a supplemental sub-line.
+            if (translated != null &&
+                lyricsStyle != LyricsStyle.CONSTELLATIONS &&
+                lyricsStyle != LyricsStyle.HANDWRITING
+            ) {
                 Text(
                     text = translated,
                     modifier = Modifier
