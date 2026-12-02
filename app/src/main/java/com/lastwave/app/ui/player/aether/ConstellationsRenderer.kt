@@ -181,14 +181,13 @@ internal fun AetherConstellations(
     position: State<Long>,
     playing: Boolean,
     darkBackground: Boolean = false,
-    lyricsFont: LyricsFont = LyricsFont.CURSIVE,
+    lyricsFontFamily: FontFamily,
     fontScale: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
     val measurer = rememberTextMeasurer()
-    // One consistent bundled italic lyric face for the active constellation and its labels.
-    // Kalam-like handwritten cursive for readable constellation labels.
-    val sharedItalicFont = lyricsFont.composeFamily
+    // The exact face selected by the user is shared by the main glyphs and all labels.
+    val sharedItalicFont = lyricsFontFamily
     val bigStyle = remember(sharedItalicFont, fontScale) {
         TextStyle(fontFamily = sharedItalicFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = (34f * fontScale).sp, lineHeight = (38f * fontScale).sp)
     }
@@ -212,7 +211,7 @@ internal fun AetherConstellations(
                 )
             }
         }
-        val labels = remember(lines, lyricsFont, fontScale) { HashMap<String, TextLayoutResult>() }
+        val labels = remember(lines, lyricsFontFamily, fontScale) { HashMap<String, TextLayoutResult>() }
         val density = LocalDensity.current
         val sprites = remember(density) { makeSprites(density) }
         var clock by remember { mutableLongStateOf(position.value) }
