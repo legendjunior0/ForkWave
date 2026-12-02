@@ -405,6 +405,7 @@ class MusicPlayer @Inject constructor(
     private var recommendationJob: Job? = null
     internal var preloadJob: Job? = null
     private var searchWarmJob: Job? = null
+    private var queueAheadCacheJob: Job? = null
     private var searchResultWarmJob: Job? = null
     internal var currentTrackCacheJob: Job? = null
     internal val resolutionRequests = ConcurrentHashMap<List<Any?>, Pair<Long, Deferred<ResolvedStream>>>()
@@ -4445,6 +4446,115 @@ class MusicPlayer @Inject constructor(
         if (nextItem.localConfiguration?.uri?.scheme != "lastwave") return
         preloadNextTrack(nextIndex, nextItem.toPlayableTrack())
     }
+    /**
+     * Cache a rolling six-track window in the actual byte cache. Stream
+     * resolution uses the currently selected quality policy (lossless/320/
+     * Data Saver), not a hard-coded low-bitrate preview. This is bounded per
+     * item and runs only on unmetered networks so hi-res files cannot silently
+     * consume a cellular plan or exhaust the cache.
+     */
+    @MainThread
+    private fun cacheUpcomingSongs(startIndex: Int) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            onMain { cacheUpcomingSongs(startIndex) }
+            return
+        }
+        if (player.repeatMode == Player.REPEAT_MODE_ONE ||
+            _state.value.repeatMode == Player.REPEAT_MODE_ONE ||
+            isCasting || !networkMonitor.isUnmetered()
+        ) return
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty || startIndex !in 0 until timeline.windowCount) return
+        val upcoming = ArrayList<PlayableTrack>(QUEUE_AHEAD_CACHE_TRACKS)
+        val seen = HashSet<String>()
+        var index = startIndex
+        var steps = 0
+        while (upcoming.size < QUEUE_AHEAD_CACHE_TRACKS && steps < QUEUE_AHEAD_CACHE_TRACKS * 3) {
+            steps++
+            val item = player.getMediaItemAt(index)
+            if (item.localConfiguration?.uri?.scheme == "lastwave") {
+                val track = item.toPlayableTrack()
+                if (track.playbackUrl == null && track.title.isNotBlank() &&
+                    seen.add(track.mediaIdKey())
+                ) upcoming += track
+            }
+            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+            if (index == C.INDEX_UNSET || index == player.currentMediaItemIndex) break
+        }
+        cacheUpcomingSongs(nextIndex)
+        if (upcoming.isEmpty()) return
+        val generation = playRequestGeneration.get()
+        queueAheadCacheJob?.cancel()
+        queueAheadCacheJob = applicationScope.launch(Dispatchers.IO) {
+            val settings = latestPlaybackSettings
+            val quality = selectedStreamingQuality(settings)
+            for (track in upcoming) {
+                if (!canWarmPlayback(generation)) break
+                val prepared = preparedStreams.values.firstOrNull {
+                    it.cacheKey.startsWith("jiosaavn:${track.mediaIdKey()}:") ||
+                        it.cacheKey.startsWith("lossless:${track.mediaIdKey()}:") ||
+                        it.youtubeCandidate?.videoId == track.videoId
+                }?.takeIf { !it.isExpired() && isStreamAllowedForQuality(it, quality, settings) }
+                val stream = prepared ?: withTimeoutOrNull(25_000L) {
+                    runCatching {
+                        resolveTrackAudioStreamWithRetry(
+                            track = track,
+                            videoId = track.videoId,
+                            allowLossless = settings.preferLosslessStreaming || settings.jioSaavnEnabled,
+                            losslessBudget = LosslessBudget.Interactive,
+                            claimPlayback = false,
+                        )
+                    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                }
+                if (stream == null || stream.isExpired() ||
+                    !isStreamAllowedForQuality(stream, quality, settings)
+                ) continue
+                cacheAheadStream(stream, generation)
+                delay(300L) // keep speculative reads from monopolising the active stream
+            }
+        }
+    }
+
+    private suspend fun cacheAheadStream(stream: ResolvedStream, generation: Long) {
+        if (!canWarmPlayback(generation) || stream.isExpired() || stream.segmentedDrm != null ||
+            stream.mimeType == MimeTypes.APPLICATION_MPD ||
+            stream.mimeType.contains("mpegurl", ignoreCase = true)
+        ) return
+        val uri = Uri.parse(stream.url)
+        if (uri.scheme != "http" && uri.scheme != "https") return
+        val maxBytes = QUEUE_AHEAD_CACHE_MAX_BYTES
+        if (mediaCache.isCached(stream.cacheKey, 0L, maxBytes)) return
+        val request = DataSpec.Builder()
+            .setUri(uri)
+            .setPosition(0L)
+            .setLength(maxBytes)
+            .setKey(stream.cacheKey)
+            .build()
+            .withRequestHeaders(mediaRequestHeaders(stream))
+        val source = prefixDataSourceFactory.createDataSource()
+        var readTotal = 0L
+        try {
+            source.open(request)
+            val buffer = ByteArray(64 * 1024)
+            while (readTotal < maxBytes && canWarmPlayback(generation)) {
+                currentCoroutineContext().ensureActive()
+                val count = source.read(buffer, 0, minOf(buffer.size.toLong(), maxBytes - readTotal).toInt())
+                if (count <= 0) break
+                readTotal += count
+            }
+            android.util.Log.i(
+                "MusicPlayer",
+                "[QUEUE CACHE] ${stream.audioCodec} ${stream.cacheKey.substringBefore(':')} cached ${readTotal / 1024} KiB",
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.d("MusicPlayer", "[QUEUE CACHE] speculative read failed: ${error.message}")
+        } finally {
+            runCatching { source.close() }
+        }
+    }
+
 
     /**
      * Warms the addon's server-side search cache for the few items after
@@ -9389,7 +9499,10 @@ class MusicPlayer @Inject constructor(
         const val MAX_SILENT_RECOVERIES = 2
         const val PLAYBACK_RETRY_BASE_DELAY_MS = 350L
         const val PLAYBACK_RETRY_JITTER_MS = 250L
-        const val NEXT_TRACK_PREFETCH_BYTES = 128L * 1024
+        const val QUEUE_AHEAD_CACHE_TRACKS = 6
+        /** 64 MiB per item: enough for most 320 kbps songs and a useful hi-res portion. */
+        const val QUEUE_AHEAD_CACHE_MAX_BYTES = 64L * 1024 * 1024
+        const val NEXT_TRACK_PREFETCH_BYTES = 2L * 1024 * 1024
         const val NEXT_TRACK_PREFETCH_SEGMENTS = 3L
         const val NEXT_TRACK_PREFETCH_DELAY_MS = 500L
         /** Delayed start keeps current-track caching off the startup path. */
