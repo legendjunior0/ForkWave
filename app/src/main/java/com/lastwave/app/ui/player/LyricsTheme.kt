@@ -54,8 +54,23 @@ enum class LyricsFont(
     }
 }
 
-private fun scriptTypeface(context: Context, resourceId: Int): Typeface =
-    ResourcesCompat.getFont(context, resourceId) ?: Typeface.create("sans-serif", Typeface.NORMAL)
+private fun scriptTypeface(context: Context, resourceId: Int): Typeface {
+    val primary = ResourcesCompat.getFont(context, resourceId)
+        ?: Typeface.create("sans-serif", Typeface.NORMAL)
+    if (android.os.Build.VERSION.SDK_INT < 29) return primary
+    return runCatching {
+        val primaryFont = android.graphics.fonts.Font.Builder(context.resources, resourceId).build()
+        val fallbackFont = android.graphics.fonts.Font.Builder(
+            context.resources, R.font.noto_sans_fallback,
+        ).build()
+        val primaryFamily = android.graphics.fonts.FontFamily.Builder(primaryFont).build()
+        val fallbackFamily = android.graphics.fonts.FontFamily.Builder(fallbackFont).build()
+        Typeface.CustomFallbackBuilder(primaryFamily)
+            .setCustomFallback(fallbackFamily)
+            .setStyle(android.graphics.fonts.FontStyle(400, android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT))
+            .build()
+    }.getOrDefault(primary)
+}
 
 internal fun loadLyricsTypeface(context: Context, font: LyricsFont, customFontPath: String? = null): Typeface =
     when (font) {
