@@ -114,8 +114,8 @@ class ModulesViewModel @Inject constructor(
                 )
                 val manifest = client.manifest().getOrNull()
                 val health = client.health()
-                val needsBitChordAuth = manifest?.requiresBitChordAuth
-                    ?: (normalizedProtocol == com.lastwave.app.data.addon.AddonProtocol.BITCHORD &&
+                val needsBitChordAuth = manifest?.requiresBitChordAuth == true ||
+                    (normalizedProtocol == com.lastwave.app.data.addon.AddonProtocol.BITCHORD &&
                         health is com.lastwave.app.data.addon.AddonHealth.Rejected)
                 val manifestName = manifest?.displayName ?: "HTTP Addon"
                 val current = httpAddons.value
