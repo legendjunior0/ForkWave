@@ -753,18 +753,9 @@ internal fun FullPlayer(
                 label = "lyricsVeil",
             )
             val lyricsBackdropActive = isLyricsTab || playerLyricsActive
-            // Landscape cover blur breathes gently by +/-20%, expanding beyond
-            // the artwork bounds and easing back without moving the player card.
-            val landscapeBlurTransition = rememberInfiniteTransition(label = "landscapeLyricsBlur")
-            val landscapeBlurScale by landscapeBlurTransition.animateFloat(
-                initialValue = 1.08f,
-                targetValue = 1.62f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(3600, easing = LinearOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-                label = "landscapeLyricsBlurScale",
-            )
+            // Keep the top full-bleed artwork backdrop steady. The existing
+            // lower player-card blur animation remains responsible for its own
+            // breathing/expansion; do not apply that motion to the top artwork.
             if (!isMonetBg && !isSolidBg) {
                 // Kept out of the glass capture: every motion step re-blurred each glass
                 // control (~2x frame cost). The fluid is already blurred, so it shows through.
@@ -797,9 +788,8 @@ internal fun FullPlayer(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    val baseScale = if (isTabletLandscape) landscapeBlurScale else 1.35f
-                                    scaleX = baseScale
-                                    scaleY = baseScale
+                                    scaleX = 1.35f
+                                    scaleY = 1.35f
                                     alpha = 0.9f
                                 }
                                 .then(
