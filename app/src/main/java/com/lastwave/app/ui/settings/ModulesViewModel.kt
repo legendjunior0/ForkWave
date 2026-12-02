@@ -114,6 +114,9 @@ class ModulesViewModel @Inject constructor(
                 )
                 val manifest = client.manifest().getOrNull()
                 val health = client.health()
+                val needsBitChordAuth = manifest?.requiresBitChordAuth
+                    ?: (normalizedProtocol == com.lastwave.app.data.addon.AddonProtocol.BITCHORD &&
+                        health is com.lastwave.app.data.addon.AddonHealth.Rejected)
                 val manifestName = manifest?.displayName ?: "HTTP Addon"
                 val current = httpAddons.value
 
@@ -130,7 +133,7 @@ class ModulesViewModel @Inject constructor(
                             addonSettings = manifest?.settings,
                             requiresLosslessOutput = manifest?.requiresLosslessOutput,
                             allowDownloads = manifest?.downloadsAllowed,
-                            requiresBitChordAuth = manifest?.requiresBitChordAuth,
+                            requiresBitChordAuth = needsBitChordAuth,
                         )
                         existing.id
                     } else {
@@ -141,7 +144,7 @@ class ModulesViewModel @Inject constructor(
                             addonSettings = manifest?.settings.orEmpty(),
                             requiresLosslessOutput = manifest?.requiresLosslessOutput ?: false,
                             allowDownloads = manifest?.downloadsAllowed ?: true,
-                            requiresBitChordAuth = manifest?.requiresBitChordAuth ?: false,
+                            requiresBitChordAuth = needsBitChordAuth,
                         )
                         added.id
                     }
