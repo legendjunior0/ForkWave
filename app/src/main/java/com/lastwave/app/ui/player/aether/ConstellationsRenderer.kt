@@ -66,7 +66,7 @@ private val DrawSpring = FluidSpring(0.5f, 1f)
 private val DimSpring = FluidSpring(0.95f, 1f)
 
 
-private fun chart(lines: List<LyricLine>, w: Float, h: Float): List<Figure> {
+private fun chart(\n    lines: List<LyricLine>, w: Float, h: Float,\n    displayMode: com.lastwave.app.ui.player.LyricsDisplayMode,\n    subLines: List<String?>?,\n): List<Figure> {
     val figures = ArrayList<Figure>()
     var centre = Offset.Zero
     var heading = 0f
@@ -76,6 +76,9 @@ private fun chart(lines: List<LyricLine>, w: Float, h: Float): List<Figure> {
         val next = lines.drop(i + 1).firstOrNull()?.timeMs
         val units = AetherWordTiming.units(line, next)
         if (units.isEmpty()) return@forEachIndexed
+        val alternateWords = if (displayMode != com.lastwave.app.ui.player.LyricsDisplayMode.Original) {
+            subLines?.getOrNull(i)?.trim()?.split(Regex("\\s+"))?.filter(String::isNotBlank).orEmpty()
+        } else emptyList()
         val end = AetherWordTiming.end(line, next)
         val rnd = Random(i * 7919 + 17)
         if (n > 0) {
@@ -88,7 +91,7 @@ private fun chart(lines: List<LyricLine>, w: Float, h: Float): List<Figure> {
         val stars = units.mapIndexed { j, unit ->
             val x = if (k == 1) 0f else -spread / 2f + spread * j / (k - 1) + (rnd.nextFloat() - 0.5f) * w * 0.05f
             y = (y + (rnd.nextFloat() - 0.5f) * h * 0.16f).coerceIn(-h * 0.17f, h * 0.17f)
-            Star(centre + Offset(x, y), unit.text, unit.startMs, unit.text)
+            Star(centre + Offset(x, y), alternateWords.getOrNull(j) ?: unit.text, unit.startMs, unit.text)
         }
         figures += Figure(centre, stars, line.timeMs, end)
         n++
@@ -183,6 +186,8 @@ internal fun AetherConstellations(
     darkBackground: Boolean = false,
     lyricsFontFamily: FontFamily,
     fontScale: Float = 1f,
+    displayMode: com.lastwave.app.ui.player.LyricsDisplayMode = com.lastwave.app.ui.player.LyricsDisplayMode.Original,
+    subLines: List<String?>? = null,
     modifier: Modifier = Modifier,
 ) {
     val measurer = rememberTextMeasurer()
@@ -198,7 +203,7 @@ internal fun AetherConstellations(
     BoxWithConstraints(if (darkBackground) modifier.background(Color.Black) else modifier) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
-        val figures = remember(lines, w, h) { chart(lines, w, h) }
+        val figures = remember(lines, w, h, displayMode, subLines) { chart(lines, w, h, displayMode, subLines) }
         val dust = remember(w, h) {
             val rnd = Random(2026)
             List(150) {
