@@ -316,6 +316,8 @@ internal fun ModernLyricsControlsHost(
     onShareLyrics: () -> Unit = {},
     lyricsStyle: LyricsStyle = LocalLyricsStyleState.current.style,
     onLyricsStyleChange: (LyricsStyle) -> Unit = {},
+    lyricsFont: LyricsFont = LyricsFont.CURSIVE,
+    onLyricsFontChange: (LyricsFont) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val progress by progressFlow.collectAsStateWithLifecycle(initialValue = progressInitial)
@@ -350,6 +352,8 @@ internal fun ModernLyricsControlsHost(
         onShareLyrics = onShareLyrics,
         lyricsStyle = lyricsStyle,
         onLyricsStyleChange = onLyricsStyleChange,
+        lyricsFont = lyricsFont,
+        onLyricsFontChange = onLyricsFontChange,
         modifier = modifier,
     )
 }
@@ -387,6 +391,8 @@ internal fun ModernLyricsControls(
     onShareLyrics: () -> Unit = {},
     lyricsStyle: LyricsStyle = LocalLyricsStyleState.current.style,
     onLyricsStyleChange: (LyricsStyle) -> Unit = {},
+    lyricsFont: LyricsFont = LyricsFont.CURSIVE,
+    onLyricsFontChange: (LyricsFont) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var sliderPosition by remember(lyricsFontScale) { mutableFloatStateOf(lyricsFontScale) }
@@ -570,6 +576,8 @@ internal fun ModernLyricsControls(
                 onOpenLyricsSource = onOpenLyricsSource,
                 lyricsStyle = lyricsStyle,
                 onLyricsStyleChange = onLyricsStyleChange,
+                lyricsFont = lyricsFont,
+                onLyricsFontChange = onLyricsFontChange,
                 canShareLyrics = canShareLyrics,
                 onShareLyrics = onShareLyrics,
                 lyricsFontScale = lyricsFontScale,
@@ -762,6 +770,8 @@ internal fun LyricsOptionsMenuDialog(
     onOpenLyricsOffset: (() -> Unit)?,
     lyricsStyle: LyricsStyle = LocalLyricsStyleState.current.style,
     onLyricsStyleChange: (LyricsStyle) -> Unit = LocalLyricsStyleState.current.onStyleChange ?: {},
+    lyricsFont: LyricsFont = LyricsFont.CURSIVE,
+    onLyricsFontChange: (LyricsFont) -> Unit = {},
 ) {
     val onOpenLyricsSource = onOpenLyricsSource?.let { hapticClick(action = it) }
     val onShareLyrics = hapticClick(action = onShareLyrics)
@@ -1002,6 +1012,31 @@ internal fun LyricsOptionsMenuDialog(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(14.dp),
                         )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Font", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LyricsFont.entries.forEachIndexed { index, font ->
+                            val selected = lyricsFont == font
+                            LyricsOptionsPill(
+                                selected = selected,
+                                shape = connectedShape(index, LyricsFont.entries.size),
+                                onClick = hapticClick { onLyricsFontChange(font) },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    when (font) {
+                                        LyricsFont.SANS_SERIF -> "Sans"
+                                        else -> font.displayName
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
                     }
                 }
 
