@@ -1,4 +1,5 @@
 import java.io.File
+import java.net.URL
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -647,7 +648,7 @@ val downloadLyricsGoogleFonts = tasks.register("downloadLyricsGoogleFonts") {
             if (destination.isFile && destination.length() >= minimumBytes) return
             destination.parentFile.mkdirs()
             val temporary = File(destination.parentFile, destination.name + ".download")
-            val connection = java.net.URL(
+            val connection = URL(
                 "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/$relativeUrl"
             ).openConnection().apply {
                 connectTimeout = 25_000
