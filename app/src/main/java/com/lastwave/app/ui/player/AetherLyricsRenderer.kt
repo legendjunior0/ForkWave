@@ -81,6 +81,8 @@ internal fun AetherLyricsRenderer(
                 darkBackground = darkBackground,
                 lyricsFontFamily = lyricsFontFamily,
                 fontScale = fontScale,
+                displayMode = displayMode,
+                subLines = subLines,
                 modifier = Modifier.fillMaxSize(),
             )
             LyricsStyle.HANDWRITING -> ContinuousLine(
@@ -109,7 +111,7 @@ internal fun AetherLyricsRenderer(
                 LyricsDisplayMode.Romanized -> subLines?.getOrNull(activeIndex)
                     ?: lines.getOrNull(activeIndex)?.transliteration
             }?.takeIf { it.isNotBlank() }
-            if (translated != null) {
+            if (translated != null && lyricsStyle != LyricsStyle.CONSTELLATIONS) {
                 Text(
                     text = translated,
                     modifier = Modifier
