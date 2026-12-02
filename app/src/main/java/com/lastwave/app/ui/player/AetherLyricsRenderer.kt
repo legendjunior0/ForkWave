@@ -120,7 +120,7 @@ internal fun AetherLyricsRenderer(
                         .padding(horizontal = 26.dp, vertical = 28.dp)
                         .alpha(subReveal().coerceIn(0f, 1f)),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Cursive,
+                        fontFamily = lyricsFont.composeFamily,
                         fontStyle = FontStyle.Italic,
                         fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScale).sp,
                         color = Color.White.copy(alpha = 0.78f),
