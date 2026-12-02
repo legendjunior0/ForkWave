@@ -47,6 +47,7 @@ internal fun AetherLyricsRenderer(
     isPlaying: Boolean,
     lyricsStyle: LyricsStyle,
     lyricsOffsetMs: Long,
+    lyricsFont: LyricsFont = LyricsFont.CURSIVE,
     fontScale: Float = 1f,
     renderScale: Float = 1f,
     subLines: List<String?>?,
@@ -81,6 +82,7 @@ internal fun AetherLyricsRenderer(
                 position = positionState,
                 playing = isPlaying,
                 darkBackground = darkBackground,
+                lyricsFont = lyricsFont,
                 fontScale = fontScale,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -91,6 +93,7 @@ internal fun AetherLyricsRenderer(
                 advancing = isPlaying,
                 description = "Lyrics written by hand",
                 darkBackground = darkBackground,
+                lyricsFont = lyricsFont,
                 fontScale = fontScale,
                 modifier = Modifier.fillMaxSize(),
             )
