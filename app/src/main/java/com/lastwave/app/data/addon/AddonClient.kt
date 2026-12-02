@@ -336,6 +336,17 @@ class AddonClient(
                         "This addon requires official BitChord device verification; ForkWave cannot impersonate that app."
                     )
                 }
+                // Some BitChord addons leave manifest public but protect /search.
+                // Probe it once so the connection status catches that challenge
+                // before the addon is placed into the playback chain.
+                if (isBitChord) {
+                    val probeError = probeSearch().exceptionOrNull()
+                    if (probeError?.message?.contains("HTTP 401") == true) {
+                        return@fold AddonHealth.Rejected(
+                            "Addon requested BitChord authentication; ForkWave cannot impersonate the official BitChord app."
+                        )
+                    }
+                }
                 val info = listOfNotNull(
                     m.displayName.takeIf { it.isNotBlank() },
                     m.version.takeIf { it.isNotBlank() }?.let { "v$it" }
