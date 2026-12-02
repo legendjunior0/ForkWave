@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lastwave.app.data.lyrics.LyricLine
@@ -46,7 +47,8 @@ internal fun AetherLyricsRenderer(
     isPlaying: Boolean,
     lyricsStyle: LyricsStyle,
     lyricsOffsetMs: Long,
-    lyricsFont: LyricsFont = LyricsFont.CURSIVE,
+    lyricsFont: LyricsFont = LyricsFont.KALAM,
+    lyricsCustomFontPath: String? = null,
     fontScale: Float = 1f,
     subLines: List<String?>?,
     displayMode: LyricsDisplayMode,
@@ -54,6 +56,8 @@ internal fun AetherLyricsRenderer(
     modifier: Modifier = Modifier,
     darkBackground: Boolean = false,
 ) {
+    val lyricsTypeface = rememberLyricsTypeface(lyricsFont, lyricsCustomFontPath)
+    val lyricsFontFamily = remember(lyricsTypeface) { FontFamily(lyricsTypeface) }
     val position = remember { mutableLongStateOf(progressFlow.value.positionMs + lyricsOffsetMs) }
     LaunchedEffect(progressFlow, lyricsOffsetMs) {
         progressFlow.collect { progress ->
@@ -75,7 +79,7 @@ internal fun AetherLyricsRenderer(
                 position = positionState,
                 playing = isPlaying,
                 darkBackground = darkBackground,
-                lyricsFont = lyricsFont,
+                lyricsFontFamily = lyricsFontFamily,
                 fontScale = fontScale,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -86,7 +90,7 @@ internal fun AetherLyricsRenderer(
                 advancing = isPlaying,
                 description = "Lyrics written by hand",
                 darkBackground = darkBackground,
-                lyricsFont = lyricsFont,
+                lyricsTypeface = lyricsTypeface,
                 fontScale = fontScale,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -113,7 +117,7 @@ internal fun AetherLyricsRenderer(
                         .padding(horizontal = 26.dp, vertical = 28.dp)
                         .alpha(subReveal().coerceIn(0f, 1f)),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = lyricsFont.composeFamily,
+                        fontFamily = lyricsFontFamily,
                         fontStyle = FontStyle.Italic,
                         fontSize = (MaterialTheme.typography.bodyMedium.fontSize.value * fontScale).sp,
                         color = Color.White.copy(alpha = 0.78f),

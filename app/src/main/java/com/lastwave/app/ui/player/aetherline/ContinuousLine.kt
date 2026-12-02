@@ -60,7 +60,7 @@ internal fun ContinuousLine(
     advancing: Boolean,
     description: String,
     darkBackground: Boolean = true,
-    lyricsFont: com.lastwave.app.ui.player.LyricsFont = com.lastwave.app.ui.player.LyricsFont.CURSIVE,
+    lyricsTypeface: Typeface,
     fontScale: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
@@ -78,8 +78,8 @@ internal fun ContinuousLine(
         // Rounded so a resize by a pixel or two doesn't rebuild the drawing.
         val shape = (aspect * 50f).toInt() / 50f
         val context = LocalContext.current
-        val outlines = remember(context, lyricsFont) { OutlineGlyphs(context, lyricsFont) }
-        val composition by produceState<LineComposition?>(null, script, trackKey, shape, lyricsFont) {
+        val outlines = remember(context, lyricsTypeface) { OutlineGlyphs(context, lyricsTypeface) }
+        val composition by produceState<LineComposition?>(null, script, trackKey, shape, lyricsTypeface) {
             value = null
             value = withContext(Dispatchers.Default) {
                 LineComposition(script, LineComposition.seedOf(trackKey), shape, outlines::glyph, outlines::word)
@@ -201,10 +201,9 @@ internal fun ContinuousLine(
  * outline so the pen still draws them as line (§12.2). Slanted like the hand, sized to its
  * x-height, cached; thread-safe (the composition is prepared off the main thread).
  */
-internal class OutlineGlyphs(context: Context, lyricsFont: com.lastwave.app.ui.player.LyricsFont) {
-    // Every glyph is traced from the same typeface used by Constellations, so both modes
-    // render the exact same letterforms rather than mixing the legacy vector hand with cursive.
-    private val italicTypeface: Typeface = Typeface.create(lyricsFont.androidTypefaceName, Typeface.ITALIC)
+internal class OutlineGlyphs(context: Context, lyricsTypeface: Typeface) {
+    // Every glyph is traced from the same resolved face used by the other lyrics modes.
+    private val italicTypeface: Typeface = Typeface.create(lyricsTypeface, Typeface.ITALIC)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = italicTypeface
         textSize = TEXT_SIZE

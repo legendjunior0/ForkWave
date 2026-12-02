@@ -12,6 +12,7 @@ import com.lastwave.app.data.local.AppIcon
 import com.lastwave.app.data.local.AppLanguage
 import com.lastwave.app.data.local.EqualizerSettings
 import com.lastwave.app.data.local.MiscSettings
+import com.lastwave.app.data.local.ImportedLyricsFont
 import com.lastwave.app.data.local.SeekbarStyle
 import com.lastwave.app.playback.usb.UsbExclusivePrefs
 import com.lastwave.app.playback.haptics.MusicHapticsConfig
@@ -813,6 +814,14 @@ class SettingsViewModel @Inject constructor(
     fun setLyricsFontScale(scale: Float) = launchSettingsAction("update lyrics font scale") {
         settingsPreferences.setLyricsFontScale(scale)
     }
+    fun setLyricsFontSelection(font: com.lastwave.app.ui.player.LyricsFont, customFontId: String?) =
+        launchSettingsAction("update lyrics font selection") {
+            settingsPreferences.setLyricsFontSelection(font, customFontId)
+        }
+    fun setImportedLyricsFonts(fonts: List<ImportedLyricsFont>) =
+        launchSettingsAction("update imported lyrics fonts") {
+            settingsPreferences.setImportedLyricsFonts(fonts)
+        }
     val autoMixSettings: StateFlow<com.lastwave.app.playback.automix.api.AutoMixSettings> =
         autoMixPreferences.settings.stateIn(
             viewModelScope,

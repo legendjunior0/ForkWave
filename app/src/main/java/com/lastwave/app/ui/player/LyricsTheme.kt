@@ -3,10 +3,18 @@ package com.lastwave.app.ui.player
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import android.content.Context
+import android.graphics.Typeface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.core.content.res.ResourcesCompat
+import com.lastwave.app.R
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
@@ -16,15 +24,47 @@ enum class LyricsFont(
     val androidTypefaceName: String,
     val composeFamily: FontFamily,
 ) {
-    CURSIVE("cursive", "Cursive", "cursive", FontFamily.Cursive),
+    KALAM("kalam", "Kalam", "sans-serif", FontFamily(Font(R.font.kalam))),
+    // Previous releases stored their default as "cursive"; migrate saved values to Kalam.
+    CURSIVE("system-cursive", "Cursive", "cursive", FontFamily.Cursive),
     SERIF("serif", "Serif", "serif", FontFamily.Serif),
     SANS_SERIF("sans-serif", "Sans Serif", "sans-serif", FontFamily.SansSerif),
-    MONOSPACE("monospace", "Monospace", "monospace", FontFamily.Monospace);
+    MONOSPACE("monospace", "Monospace", "monospace", FontFamily.Monospace),
+    CUSTOM("custom", "Imported font", "sans-serif", FontFamily.Default);
 
     companion object {
-        fun fromId(id: String?): LyricsFont =
-            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: CURSIVE
+        fun fromId(id: String?): LyricsFont = when {
+            id.isNullOrBlank() -> KALAM
+            id.equals("cursive", ignoreCase = true) -> KALAM
+            else -> entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: KALAM
+        }
     }
+}
+
+internal fun loadLyricsTypeface(context: Context, font: LyricsFont, customFontPath: String? = null): Typeface =
+    when (font) {
+        LyricsFont.KALAM -> ResourcesCompat.getFont(context, R.font.kalam)
+            ?: Typeface.create("sans-serif", Typeface.NORMAL)
+        LyricsFont.CUSTOM -> customFontPath
+            ?.let { path -> runCatching { Typeface.createFromFile(path) }.getOrNull() }
+            ?: (ResourcesCompat.getFont(context, R.font.kalam)
+                ?: Typeface.create("sans-serif", Typeface.NORMAL))
+        LyricsFont.CURSIVE -> Typeface.create("cursive", Typeface.NORMAL)
+        LyricsFont.SERIF -> Typeface.create("serif", Typeface.NORMAL)
+        LyricsFont.SANS_SERIF -> Typeface.create("sans-serif", Typeface.NORMAL)
+        LyricsFont.MONOSPACE -> Typeface.create("monospace", Typeface.NORMAL)
+    }
+
+@Composable
+internal fun rememberLyricsTypeface(font: LyricsFont, customFontPath: String? = null): Typeface {
+    val context = LocalContext.current
+    return remember(context, font, customFontPath) { loadLyricsTypeface(context, font, customFontPath) }
+}
+
+@Composable
+internal fun rememberLyricsFontFamily(font: LyricsFont, customFontPath: String? = null): FontFamily {
+    val typeface = rememberLyricsTypeface(font, customFontPath)
+    return remember(typeface) { FontFamily(typeface) }
 }
 
 enum class LyricsStyle(val id: String, val displayName: String) {

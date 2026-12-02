@@ -49,6 +49,9 @@ data class CacheClearHistory(
     val freedBytes: Long = 0L,
 )
 
+@Serializable
+data class ImportedLyricsFont(val id: String, val name: String, val filePath: String)
+
 
 /** Preferred lyrics source. Apple Music (syllable-synced) is the default:
  *  it is tried first and the app falls through to the rest automatically
@@ -252,8 +255,10 @@ data class MiscSettings(
     /** Scale factor applied to lyrics font size across both modern and classic views.
      *  Default 1.0f (100%), clamped between 0.7f (70%) and 1.5f (150%). */
     val lyricsFontScale: Float = 1.0f,
-    /** Typeface shared by the Constellations and Handwriting lyric renderers. */
-    val lyricsFont: LyricsFont = LyricsFont.CURSIVE,
+    /** Typeface used by every lyrics renderer; Kalam is the bundled default. */
+    val lyricsFont: LyricsFont = LyricsFont.KALAM,
+    val importedLyricsFonts: List<ImportedLyricsFont> = emptyList(),
+    val selectedLyricsCustomFontId: String? = null,
     /** Synced and plain lyrics centred instead of following each row's singer side. */
     val lyricsCentered: Boolean = false,
     /** Blend the end of one queued track into the beginning of the next. */
@@ -534,6 +539,8 @@ class SettingsPreferences @Inject constructor(
         val LYRICS_OFFSET_MS = longPreferencesKey("lw_lyrics_offset_ms")
         val LYRICS_FONT_SCALE = floatPreferencesKey("lw_lyrics_font_scale")
         val LYRICS_FONT = stringPreferencesKey("lw_lyrics_font")
+        val IMPORTED_LYRICS_FONTS_JSON = stringPreferencesKey("lw_imported_lyrics_fonts_json")
+        val LYRICS_CUSTOM_FONT_ID = stringPreferencesKey("lw_lyrics_custom_font_id")
         val LYRICS_CENTERED = booleanPreferencesKey("lw_lyrics_centered")
         val APP_VOLUME = floatPreferencesKey("lw_app_volume")
         val APP_VOLUME_CAST_FIX_DONE = booleanPreferencesKey("lw_app_volume_cast_fix_done")
@@ -629,6 +636,11 @@ class SettingsPreferences @Inject constructor(
                 else -> emptyList()
             }
             val primaryAddon = resolvedAddons.firstOrNull { it.enabled } ?: resolvedAddons.firstOrNull()
+            val importedLyricsFonts = p.readSafely(Keys.IMPORTED_LYRICS_FONTS_JSON)
+                ?.let { raw ->
+                    runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<List<ImportedLyricsFont>>(raw) }
+                        .getOrDefault(emptyList())
+                } ?: emptyList()
 
             MiscSettings(
                 dynamicNowPlayingEnabled = p.readSafely(Keys.DYNAMIC_NOW_PLAYING) ?: false,
@@ -665,6 +677,9 @@ class SettingsPreferences @Inject constructor(
                 lyricsOffsetMs = (p.readSafely(Keys.LYRICS_OFFSET_MS) ?: 0L).coerceIn(-10000L, 10000L),
                 lyricsFontScale = (p.readSafely(Keys.LYRICS_FONT_SCALE) ?: 1.0f).coerceIn(0.7f, 1.5f),
                 lyricsFont = LyricsFont.fromId(p.readSafely(Keys.LYRICS_FONT)),
+                importedLyricsFonts = importedLyricsFonts,
+                selectedLyricsCustomFontId = p.readSafely(Keys.LYRICS_CUSTOM_FONT_ID)
+                    ?.takeIf { selectedId -> importedLyricsFonts.any { it.id == selectedId } },
                 lyricsCentered = p.readSafely(Keys.LYRICS_CENTERED) ?: false,
                 crossfadeEnabled = p.readSafely(Keys.CROSSFADE_ENABLED) ?: false,
                 autoplaySimilarEnabled = p.readSafely(Keys.AUTOPLAY_SIMILAR_ENABLED) ?: true,
@@ -1120,7 +1135,22 @@ class SettingsPreferences @Inject constructor(
     }
 
     suspend fun setLyricsFont(font: LyricsFont) {
-        dataStore.edit { it[Keys.LYRICS_FONT] = font.id }
+        setLyricsFontSelection(font, null)
+    }
+
+    suspend fun setLyricsFontSelection(font: LyricsFont, customFontId: String?) {
+        dataStore.edit {
+            it[Keys.LYRICS_FONT] = font.id
+            if (font == LyricsFont.CUSTOM && !customFontId.isNullOrBlank()) {
+                it[Keys.LYRICS_CUSTOM_FONT_ID] = customFontId
+            } else {
+                it.remove(Keys.LYRICS_CUSTOM_FONT_ID)
+            }
+        }
+    }
+
+    suspend fun setImportedLyricsFonts(fonts: List<ImportedLyricsFont>) {
+        dataStore.edit { it[Keys.IMPORTED_LYRICS_FONTS_JSON] = Json.encodeToString(fonts) }
     }
 
     suspend fun setLyricsCentered(centered: Boolean) {

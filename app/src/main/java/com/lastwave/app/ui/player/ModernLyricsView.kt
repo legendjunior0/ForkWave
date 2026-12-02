@@ -171,8 +171,10 @@ fun ModernLyricsPanel(
     onOpenLyricsOffset: (() -> Unit)? = null,
     lyricsFontScale: Float = 1.0f,
     onLyricsFontScaleChange: (Float) -> Unit = {},
-    lyricsFont: LyricsFont = LyricsFont.CURSIVE,
+    lyricsFont: LyricsFont = LyricsFont.KALAM,
     onLyricsFontChange: (LyricsFont) -> Unit = {},
+    lyricsCustomFontPath: String? = null,
+    onOpenLyricsFontStyle: (() -> Unit)? = null,
     lyricsStyle: LyricsStyle = LocalLyricsStyleState.current.style,
     onLyricsStyleChange: (LyricsStyle) -> Unit = LocalLyricsStyleState.current.onStyleChange ?: {},
     modifier: Modifier = Modifier,
@@ -195,6 +197,7 @@ fun ModernLyricsPanel(
     resolvedArtworkUrl: String? = null,
 ) {
     val track = state.current ?: return
+    val selectedLyricsFontFamily = rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
 
     var showShareDialog by rememberSaveable { mutableStateOf(false) }
     val canShareLyrics = lyricsState is LyricsUiState.Success &&
@@ -447,9 +450,9 @@ fun ModernLyricsPanel(
                             val useAppFont = MaterialTheme.typography.bodyLarge.fontFamily != androidx.compose.ui.text.font.FontFamily.Default
                             val boldFont = com.lastwave.app.ui.theme.LocalUseBoldFont.current
                             val themeSpec = remember(lyricsStyle) { lyricsStyle.toThemeSpec() }
-                            val chosenLeadFont = themeSpec.fontFamily ?: com.lastwave.app.ui.theme.lyricsUnifiedFontFamily()
-                            val chosenBackingFont = themeSpec.fontFamily ?: com.lastwave.app.ui.theme.lyricsUnifiedFontFamily()
-                            val karaokeNormalStyle = remember(currentTextStyle, isAppleMusic, isWordSynced, effectiveFontScale, useAppFont, boldFont, lyricsStyle) {
+                            val chosenLeadFont = selectedLyricsFontFamily
+                            val chosenBackingFont = selectedLyricsFontFamily
+                            val karaokeNormalStyle = remember(currentTextStyle, isAppleMusic, isWordSynced, effectiveFontScale, selectedLyricsFontFamily, lyricsStyle) {
                                 val baseSize = (if (isAppleMusic) 30f else if (isWordSynced) 34f else 32f) * effectiveFontScale * themeSpec.fontSizeMultiplier
                                 currentTextStyle.copy(
                                     fontFamily = chosenLeadFont,
@@ -460,7 +463,7 @@ fun ModernLyricsPanel(
                                     textMotion = TextMotion.Animated,
                                 )
                             }
-                            val karaokeAccompanimentStyle = remember(currentTextStyle, isAppleMusic, isWordSynced, effectiveFontScale, useAppFont, boldFont, lyricsStyle) {
+                            val karaokeAccompanimentStyle = remember(currentTextStyle, isAppleMusic, isWordSynced, effectiveFontScale, selectedLyricsFontFamily, lyricsStyle) {
                                 // Backing vocals: 0.65x of the lead row.
                                 val baseSize = (if (isAppleMusic) 30f else if (isWordSynced) 34f else 32f) * 0.65f * effectiveFontScale * themeSpec.fontSizeMultiplier
                                 currentTextStyle.copy(
@@ -474,9 +477,9 @@ fun ModernLyricsPanel(
                             }
                             // Sub-lines (translation / romanization) draw
                             // smaller and lighter than the lyric they follow.
-                            val subLineStyle = remember(currentTextStyle, effectiveFontScale, lyricsStyle) {
+                            val subLineStyle = remember(currentTextStyle, effectiveFontScale, selectedLyricsFontFamily, lyricsStyle) {
                                 currentTextStyle.copy(
-                                    fontFamily = themeSpec.romanizedFontFamily ?: com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+                                    fontFamily = selectedLyricsFontFamily,
                                     fontSize = (16f * effectiveFontScale).sp,
                                     lineHeight = (22f * effectiveFontScale).sp,
                                     fontWeight = FontWeight.Medium,
@@ -529,6 +532,7 @@ fun ModernLyricsPanel(
                                             lyricsStyle = lyricsStyle,
                                             lyricsOffsetMs = lyricsOffsetMs,
                                             lyricsFont = lyricsFont,
+                                            lyricsCustomFontPath = lyricsCustomFontPath,
                                             fontScale = effectiveFontScale,
                                             subLines = visibleSubLines,
                                             displayMode = displayMode,
@@ -564,6 +568,8 @@ fun ModernLyricsPanel(
                             ModernPlainLyricsView(
                                 plainLyrics = targetState.plainLyrics,
                                 lyricsFontScale = effectiveFontScale,
+                                lyricsFont = lyricsFont,
+                                lyricsCustomFontPath = lyricsCustomFontPath,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
@@ -612,6 +618,7 @@ fun ModernLyricsPanel(
             onOpenLyricsSource = if (onSelectLyricsProvider != null || onTryAnotherLyricsSource != null) {
                 { sourceDialogOpen = true }
             } else null,
+            onOpenLyricsFontStyle = onOpenLyricsFontStyle,
             lyricsFontScale = effectiveFontScale,
             lyricsFont = lyricsFont,
             onLyricsFontChange = onLyricsFontChange,
