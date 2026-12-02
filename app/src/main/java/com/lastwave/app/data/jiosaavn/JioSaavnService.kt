@@ -67,7 +67,7 @@ class JioSaavnService @Inject constructor(
         return withTimeoutOrNull(10_500L) {
             withContext(Dispatchers.IO) {
                 try {
-                    val candidates = searchSongs("$title $artist")
+                    val candidates = (searchSongs("$title $artist") + searchSongs(title))\n                        .distinctBy { it.optString("id") }
                     val match = candidates
                         .mapNotNull { candidate -> scoreCandidate(candidate, title, artist, expectedAlbum, expectedDurationSeconds) }
                         .maxByOrNull { it.score }
@@ -80,7 +80,7 @@ class JioSaavnService @Inject constructor(
                     val decryptedUrl = decryptMediaUrl(encryptedUrl)
                     val best = selectRendition(
                         decryptedUrl = decryptedUrl,
-                        supports320 = moreInfo.optString("320kbps").equals("true", ignoreCase = true),
+                        supports320 = moreInfo.optString("320kbps", details.optString("320kbps")).equals("true", ignoreCase = true),
                         maxBitrateKbps = maxBitrateKbps,
                     ) ?: return@withContext null
 
@@ -120,8 +120,8 @@ class JioSaavnService @Inject constructor(
         }
     }
 
-    private fun searchSongs(query: String): List<JSONObject> {
-        val url = "$BASE_URL?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=android&q=${encode(query)}&p=1&n=10"
+    private suspend fun searchSongs(query: String): List<JSONObject> {
+        val url = "$BASE_URL?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=android&q=${encode(query)}&p=1&n=20"
         val root = requestJson(url) ?: return emptyList()
         val results = root.optJSONArray("results")
             ?: root.optJSONObject("results")?.optJSONArray("results")
@@ -130,7 +130,7 @@ class JioSaavnService @Inject constructor(
         return (0 until results.length()).mapNotNull { results.optJSONObject(it) }
     }
 
-    private fun getSongDetails(songId: String): JSONObject? {
+    private suspend fun getSongDetails(songId: String): JSONObject? {
         val url = "$BASE_URL?__call=song.getDetails&_format=json&_marker=0&api_version=4&ctx=android&pids=${encode(songId)}"
         val root = requestJson(url) ?: return null
 
