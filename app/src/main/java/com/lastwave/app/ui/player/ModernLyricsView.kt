@@ -243,7 +243,7 @@ fun ModernLyricsPanel(
         ?.takeIf { it.isSynced && it.lines.isNotEmpty() && !it.isInstrumental }
         ?.lines
 
-    var displayMode by remember { mutableStateOf(LyricsDisplayMode.Original) }
+    var displayMode by rememberSaveable { mutableStateOf(LyricsDisplayMode.Original) }
     var translationReady by remember { mutableStateOf<List<String?>?>(null) }
     var romanizationReady by remember { mutableStateOf<List<String?>?>(null) }
     var translationLoading by remember { mutableStateOf(false) }
@@ -264,13 +264,48 @@ fun ModernLyricsPanel(
         translationLoading = false
         romanizationLoading = false
         translationReady = null
-        displayMode = LyricsDisplayMode.Original
+        // Keep the selected script mode across tracks and lyric renderer changes.
+        // Clear only the old track's text/cache; the following effect eagerly
+        // prepares the active mode for the newly playing song.
         visibleSubLines = null
         subReveal.snapTo(0f)
         val embedded = translatableLines?.takeIf { list ->
             list.any { !it.transliteration.isNullOrBlank() }
         }?.map { it.transliteration }
         romanizationReady = embedded
+    }
+
+    LaunchedEffect(translationTrackKey, translationLanguage, translatableLines) {
+        val lines = translatableLines ?: return@LaunchedEffect
+        when (displayMode) {
+            LyricsDisplayMode.Romanized -> {
+                if (romanizationReady == null) {
+                    romanizationLoading = true
+                    try {
+                        when (val result = LyricsTranslation.romanize(translationTrackKey, lines)) {
+                            is LyricsTranslation.RomanizationResult.Romanized -> romanizationReady = result.subLines
+                            LyricsTranslation.RomanizationResult.AlreadyRomanized -> showLyricsToast(translationContext.getString(R.string.ly_toast_already_romanized))
+                            LyricsTranslation.RomanizationResult.Unavailable -> showLyricsToast(translationContext.getString(R.string.ly_toast_romanization_unavailable))
+                        }
+                    } finally { romanizationLoading = false }
+                }
+            }
+            LyricsDisplayMode.Translated -> {
+                if (translationReady == null) {
+                    translationLoading = true
+                    try {
+                        when (val result = LyricsTranslation.translate(translationTrackKey, lines, targetLanguage)) {
+                            is LyricsTranslation.Result.Translated -> translationReady = result.subLines
+                            is LyricsTranslation.Result.SameLanguage -> showLyricsToast(
+                                translationContext.getString(R.string.ly_toast_already_language, translationLanguageName(result.language, Locale.getDefault())),
+                            )
+                            LyricsTranslation.Result.Unavailable -> showLyricsToast(translationContext.getString(R.string.ly_toast_translation_unavailable))
+                        }
+                    } finally { translationLoading = false }
+                }
+            }
+            LyricsDisplayMode.Original -> Unit
+        }
     }
 
     // A script switch closes the old sub-lines first, then grows the new ones
