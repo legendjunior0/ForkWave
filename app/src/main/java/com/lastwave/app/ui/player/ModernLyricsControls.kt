@@ -1029,9 +1029,13 @@ internal fun LyricsOptionsMenuDialog(
                                 Text(
                                     when (font) {
                                         LyricsFont.SANS_SERIF -> "Sans"
+                                        LyricsFont.MONOSPACE -> "Mono"
                                         else -> font.displayName
                                     },
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = font.composeFamily,
+                                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                    ),
                                     maxLines = 1,
                                     softWrap = false,
                                 )
