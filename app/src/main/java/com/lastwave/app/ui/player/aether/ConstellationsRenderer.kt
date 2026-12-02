@@ -1,4 +1,4 @@
-// AETHER Constellations renderer, adapted to BitChord's lyric timing model.
+// AETHER Constellations renderer, adapted to BitChord's lyric timing model; camera movement stays at 1x.
 // Original project: https://github.com/GHOSTxASR/AETHER (GPL-3.0).
 package com.lastwave.app.ui.player.aether
 
