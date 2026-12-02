@@ -234,6 +234,9 @@ internal class LinePainter(private val density: Float) {
         val swell = if (reduced) 0f else frame.swell.coerceIn(0f, 1f)
         canvas.save()
         canvas.clipRect(0f, 0f, widthPx, heightPx)
+        // Scale the whole animated scene, not just the letters: the pen, camera and
+        // paths stay registered when the user changes text size.
+        canvas.scale(fontScale.coerceIn(0.7f, 1.5f), fontScale.coerceIn(0.7f, 1.5f), widthPx / 2f, heightPx / 2f)
         if (swell > 0f) {
             val grow = 1f + SWELL_SCALE * swell
             canvas.scale(grow, grow, widthPx / 2f, heightPx / 2f)
@@ -280,22 +283,7 @@ internal class LinePainter(private val density: Float) {
             val geometry = composition.geometry(i)
             val reveal = if (i < s) Float.MAX_VALUE else frame.tau
             val section = sections[i]
-            val glyphScale = if (section.kind == SectionKind.PHRASE) fontScale.coerceIn(0.7f, 1.5f) else 1f
-            if (glyphScale != 1f) {
-                // Scale the lettering around this phrase's own centre. The camera,
-                // line-art, pen position and composition layout remain unchanged.
-                canvas.save()
-                canvas.scale(
-                    glyphScale,
-                    glyphScale,
-                    (section.minX + section.maxX) / 2f,
-                    (section.minY + section.maxY) / 2f,
-                )
-                drawPath(canvas, geometry.path, reveal, i == currentPhrase, i >= s - 1, px)
-                canvas.restore()
-            } else {
-                drawPath(canvas, geometry.path, reveal, i == currentPhrase, i >= s - 1, px)
-            }
+            drawPath(canvas, geometry.path, reveal, i == currentPhrase, i >= s - 1, px)
             // Beat beads belong to instrumental motifs. On lyric phrases they sit on
             // the handwriting joints and read as dotted transparency, so never draw them.
             if ((i == s || i == s - 1) && sections[i].kind != SectionKind.PHRASE) {
