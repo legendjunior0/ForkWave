@@ -6943,6 +6943,52 @@ class MusicPlayer @Inject constructor(
     ): ResolvedStream? {
         val atmosSupported = isSpatialAudioSupportedOnDevice()
         val effectiveQuality = effectiveLosslessQuality(misc, requestedQuality)
+
+        suspend fun resolveNativeSaavn(): ResolvedStream? {
+            if (!misc.jioSaavnEnabled || effectiveQuality == LosslessMusicApi.QUALITY_YOUTUBE) return null
+            val saavn = jioSaavnService.resolveStream(
+                title = track.title,
+                artist = track.artist,
+                expectedDurationSeconds = expectedDurationSeconds
+                    ?: track.durationMs?.div(1_000L)?.toInt(),
+                expectedAlbum = track.album,
+                maxBitrateKbps = when (effectiveQuality) {
+                    LosslessMusicApi.QUALITY_DATA_SAVER -> 96
+                    LosslessMusicApi.QUALITY_MP3_320 -> 320
+                    else -> null
+                },
+                excludedUrls = excludedLosslessUrls,
+            ) ?: return null
+            android.util.Log.i(
+                "MusicPlayer",
+                "[JIOSAAVN] matched '${track.title}' at ${saavn.bitrateKbps?.let { "$it kbps" } ?: "unknown bitrate"}",
+            )
+            return ResolvedStream(
+                url = saavn.url,
+                mimeType = saavn.mimeType,
+                bitrateKbps = saavn.bitrateKbps,
+                audioCodec = saavn.bitrateKbps?.let { "$it kbps" } ?: "JioSaavn",
+                cacheKey = "jiosaavn:${track.mediaIdKey()}:${saavn.songId}:${saavn.bitrateKbps ?: "unknown"}",
+                qualityTier = saavn.qualityTier,
+                requestHeaders = saavn.requestHeaders,
+                isLossless = false,
+                durationMs = saavn.durationSeconds?.takeIf { it > 0 }?.times(1_000L)
+                    ?: track.durationMs
+                    ?: findKnownDuration(track),
+            )
+        }
+
+        // Match BitChord's reliable Jio-first behavior for explicitly lossy
+        // presets. For lossless presets, only use Saavn after a lossless source
+        // fails; never advertise its MP3 as lossless.
+        if (effectiveQuality in setOf(
+                LosslessMusicApi.QUALITY_DATA_SAVER,
+                LosslessMusicApi.QUALITY_MP3_320,
+            )
+        ) {
+            resolveNativeSaavn()?.let { return it }
+        }
+
         var stream = losslessMusicApi.resolveStream(
             title = track.title,
             artist = track.artist,
@@ -6969,35 +7015,8 @@ class MusicPlayer @Inject constructor(
         // Native catalogue fallback comes after configured provider modules/addons
         // and before the existing YouTube fallback. It is opt-in and never labels
         // a lossy JioSaavn stream as lossless.
-        if (stream == null && misc.jioSaavnEnabled && effectiveQuality != LosslessMusicApi.QUALITY_YOUTUBE) {
-            val saavn = jioSaavnService.resolveStream(
-                title = track.title,
-                artist = track.artist,
-                expectedDurationSeconds = expectedDurationSeconds
-                    ?: track.durationMs?.div(1_000L)?.toInt(),
-                expectedAlbum = track.album,
-                maxBitrateKbps = if (effectiveQuality == LosslessMusicApi.QUALITY_DATA_SAVER) 96 else null,
-                excludedUrls = excludedLosslessUrls,
-            )
-            if (saavn != null) {
-                android.util.Log.i(
-                    "MusicPlayer",
-                    "[JIOSAAVN] matched '${track.title}' at ${saavn.bitrateKbps?.let { "$it kbps" } ?: "unknown bitrate"}",
-                )
-                return ResolvedStream(
-                    url = saavn.url,
-                    mimeType = saavn.mimeType,
-                    bitrateKbps = saavn.bitrateKbps,
-                    audioCodec = saavn.bitrateKbps?.let { "$it kbps" } ?: "JioSaavn",
-                    cacheKey = "jiosaavn:${track.mediaIdKey()}:${saavn.songId}:${saavn.bitrateKbps ?: "unknown"}",
-                    qualityTier = saavn.qualityTier,
-                    requestHeaders = saavn.requestHeaders,
-                    isLossless = false,
-                    durationMs = saavn.durationSeconds?.takeIf { it > 0 }?.times(1_000L)
-                        ?: track.durationMs
-                        ?: findKnownDuration(track),
-                )
-            }
+        if (stream == null && effectiveQuality != LosslessMusicApi.QUALITY_YOUTUBE) {
+            resolveNativeSaavn()?.let { return it }
         }
         stream = stream ?: return null
 
