@@ -66,7 +66,7 @@ private fun scriptTypeface(context: Context, resourceId: Int): Typeface {
         val primaryFamily = android.graphics.fonts.FontFamily.Builder(primaryFont).build()
         val fallbackFamily = android.graphics.fonts.FontFamily.Builder(fallbackFont).build()
         Typeface.CustomFallbackBuilder(primaryFamily)
-            .setCustomFallback(fallbackFamily)
+            .addCustomFallback(fallbackFamily)
             .setStyle(android.graphics.fonts.FontStyle(400, android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT))
             .build()
     }.getOrDefault(primary)
