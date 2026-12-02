@@ -633,7 +633,7 @@ val downloadLyricsGoogleFonts = tasks.register("downloadLyricsGoogleFonts") {
             if (!destination.isFile || destination.length() < 1024L) {
                 val temporary = File(fontDirectory, "$fileName.download")
                 val connection = java.net.URL(
-                    "https://raw.githubusercontent.com/google/fonts/main/$relativeUrl"
+                    "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/$relativeUrl"
                 ).openConnection().apply {
                     connectTimeout = 25_000
                     readTimeout = 90_000
