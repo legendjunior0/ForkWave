@@ -67,12 +67,18 @@ class JioSaavnService @Inject constructor(
         return withTimeoutOrNull(10_500L) {
             withContext(Dispatchers.IO) {
                 try {
-                    val candidates = (searchSongs("$title $artist") + searchSongs(title))
-                        .distinctBy { it.optString("id") }
-                    val match = candidates
+                    val primaryCandidates = searchSongs("$title $artist")
+                    val primaryMatch = primaryCandidates
                         .mapNotNull { candidate -> scoreCandidate(candidate, title, artist, expectedAlbum, expectedDurationSeconds) }
                         .maxByOrNull { it.score }
-                        ?.takeIf { it.score >= MIN_MATCH_SCORE }
+                    // Avoid a second catalogue round-trip for a confident match;
+                    // only broaden to title-only when the artist query is weak.
+                    val match = primaryMatch?.takeIf { it.score >= CONFIDENT_MATCH_SCORE }
+                        ?: (primaryCandidates + searchSongs(title))
+                            .distinctBy { it.optString("id") }
+                            .mapNotNull { candidate -> scoreCandidate(candidate, title, artist, expectedAlbum, expectedDurationSeconds) }
+                            .maxByOrNull { it.score }
+                            ?.takeIf { it.score >= MIN_MATCH_SCORE }
                         ?: return@withContext null
 
                     val details = getSongDetails(match.songId) ?: match.song
@@ -316,6 +322,7 @@ class JioSaavnService @Inject constructor(
         const val DES_KEY = "38346591"
         const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
         const val MIN_MATCH_SCORE = 0.62
+        const val CONFIDENT_MATCH_SCORE = 0.78
         const val DATA_SAVER_MAX_KBPS = 96
         val RENDITION_REGEX = Regex("_(48|96|160|320)\\.(mp4|aac|mp3)(?=[?#]|$)", RegexOption.IGNORE_CASE)
     }
