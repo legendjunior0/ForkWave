@@ -435,6 +435,12 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun setLyricsFont(font: LyricsFont) {
+        viewModelScope.launch {
+            settingsPreferences.setLyricsFont(font)
+        }
+    }
+
     fun setLyricsCentered(centered: Boolean) {
         viewModelScope.launch {
             settingsPreferences.setLyricsCentered(centered)
