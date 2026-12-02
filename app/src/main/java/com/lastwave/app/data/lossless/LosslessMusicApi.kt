@@ -5,6 +5,7 @@ import android.util.Log
 import com.lastwave.app.data.artwork.awaitSuccessfulBodyOrNull
 import com.lastwave.app.data.plugin.ModuleManager
 import com.lastwave.app.data.addon.AddonClient
+import com.lastwave.app.data.addon.AddonProtocol
 import com.lastwave.app.data.addon.AddonTrack
 import com.lastwave.app.data.addon.AddonStream
 import com.lastwave.app.data.addon.HybridMediaServer
@@ -760,10 +761,33 @@ class LosslessMusicApi @Inject constructor(
         }
     }
 
-    suspend fun getAllEnabledCredentials(): List<BackendCredentials> =
-        settingsPreferences.settings.first().enabledHttpAddons.map {
-            BackendCredentials(baseUrl = AddonClient.normalizeBase(it.url), apiKey = "addon", isAddon = true)
+    suspend fun getAllEnabledCredentials(isDownload: Boolean = false): List<BackendCredentials> =
+        settingsPreferences.settings.first().enabledHttpAddons
+            .filter { config ->
+                (!isDownload || config.allowDownloads) &&
+                    (AddonProtocol.normalize(config.protocol) != AddonProtocol.BITCHORD ||
+                        !config.requiresBitChordAuth) &&
+                    (AddonProtocol.normalize(config.protocol) != AddonProtocol.BITCHORD ||
+                        !config.requiresLosslessOutput || config.assumeLosslessOutput)
+            }
+            .map {
+                BackendCredentials(baseUrl = AddonClient.normalizeBase(it.url), apiKey = "addon", isAddon = true)
+            }
+
+    private suspend fun createAddonClient(baseUrl: String): AddonClient {
+        val normalized = AddonClient.normalizeBase(baseUrl)
+        val config = settingsPreferences.settings.first().httpAddons.firstOrNull {
+            AddonClient.normalizeBase(it.url) == normalized
         }
+        return AddonClient(
+            normalized,
+            resolutionClient,
+            nativeSecrets = nativeSecrets,
+            protocol = config?.protocol ?: AddonProtocol.LASTWAVE,
+            addonSettings = config?.addonSettings.orEmpty(),
+            pickedQuality = config?.pickedQuality,
+        )
+    }
 
     suspend fun getCredentials(): BackendCredentials? = withContext(Dispatchers.IO) {
         getAllEnabledCredentials().firstOrNull()
@@ -808,7 +832,7 @@ class LosslessMusicApi @Inject constructor(
         excludedUrls: Set<String>,
         isDownload: Boolean,
     ): LosslessAudioStream? {
-        val allCreds = getAllEnabledCredentials()
+        val allCreds = getAllEnabledCredentials(isDownload)
         if (allCreds.isEmpty()) {
             return null
         }
@@ -1038,10 +1062,17 @@ class LosslessMusicApi @Inject constructor(
             val key = "${creds.baseUrl}|${plan.qualityParam}|${plan.isAtmosPreferred}|${targetSeconds ?: 0}|$query"
             val fresh = synchronized(warmedSearchKeys) { warmedSearchKeys.put(key, Unit) == null }
             if (!fresh) continue
-            val client = AddonClient(creds.baseUrl, resolutionClient, nativeSecrets = nativeSecrets)
+            val client = createAddonClient(creds.baseUrl)
             val result = try {
                 currentCoroutineContext().ensureActive()
-                client.search(query, plan.qualityParam, plan.isAtmosPreferred, warmTarget)
+                client.search(
+                    query,
+                    plan.qualityParam,
+                    plan.isAtmosPreferred,
+                    warmTarget,
+                    title = title,
+                    artist = artist,
+                )
             } catch (cancelled: CancellationException) {
                 // An abandoned warm-up did not populate the server cache.
                 synchronized(warmedSearchKeys) { warmedSearchKeys.remove(key) }
@@ -1177,7 +1208,7 @@ class LosslessMusicApi @Inject constructor(
         isDownload: Boolean = false,
         noteFailures: Boolean = true,
     ): LosslessAudioStream? {
-        val addonClient = AddonClient(addonBaseUrl, resolutionClient, nativeSecrets = nativeSecrets)
+        val addonClient = createAddonClient(addonBaseUrl)
         val plan = addonSearchPlan(title, artist, expectedAlbum, preferredQuality)
         val queries = plan.queries
         val isAtmosPreferred = plan.isAtmosPreferred
@@ -1187,7 +1218,13 @@ class LosslessMusicApi @Inject constructor(
         var candidatePositions: Map<String, Int> = emptyMap()
         for (query in queries) {
             currentCoroutineContext().ensureActive()
-            val searchResult = addonClient.search(query, qualityParam, isAtmosPreferred)
+            val searchResult = addonClient.search(
+                query,
+                qualityParam,
+                isAtmosPreferred,
+                title = title,
+                artist = artist,
+            )
             val searchError = searchResult.exceptionOrNull()
             if (searchError != null) {
                 val isDefinitive = searchError.message?.contains("HTTP 429") == true ||
