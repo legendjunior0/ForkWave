@@ -171,6 +171,8 @@ fun ModernLyricsPanel(
     onOpenLyricsOffset: (() -> Unit)? = null,
     lyricsFontScale: Float = 1.0f,
     onLyricsFontScaleChange: (Float) -> Unit = {},
+    lyricsFont: LyricsFont = LyricsFont.CURSIVE,
+    onLyricsFontChange: (LyricsFont) -> Unit = {},
     lyricsStyle: LyricsStyle = LocalLyricsStyleState.current.style,
     onLyricsStyleChange: (LyricsStyle) -> Unit = LocalLyricsStyleState.current.onStyleChange ?: {},
     modifier: Modifier = Modifier,
@@ -526,6 +528,7 @@ fun ModernLyricsPanel(
                                             isPlaying = state.isPlaying,
                                             lyricsStyle = lyricsStyle,
                                             lyricsOffsetMs = lyricsOffsetMs,
+                                            lyricsFont = lyricsFont,
                                             fontScale = effectiveFontScale,
                                             renderScale = if (isFullscreen) 1.12f else 1f,
                                             subLines = visibleSubLines,
@@ -611,6 +614,8 @@ fun ModernLyricsPanel(
                 { sourceDialogOpen = true }
             } else null,
             lyricsFontScale = effectiveFontScale,
+            lyricsFont = lyricsFont,
+            onLyricsFontChange = onLyricsFontChange,
             onLyricsFontScaleChange = { newScale ->
                 effectiveFontScale = newScale
                 onLyricsFontScaleChange(newScale)
