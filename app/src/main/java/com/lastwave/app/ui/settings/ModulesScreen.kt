@@ -52,11 +52,15 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lastwave.app.data.addon.AddonHealth
+import com.lastwave.app.data.addon.AddonProtocol
 
 /**
  * Settings -> Provider Modules & Addons.
@@ -78,6 +82,8 @@ fun ModulesScreen(
     var showAddonDialog by remember { mutableStateOf(false) }
     var editingAddonId by remember { mutableStateOf<String?>(null) }
     var addonInputText by remember { mutableStateOf("") }
+    var addonProtocolInput by remember { mutableStateOf(AddonProtocol.LASTWAVE) }
+    var expandedQualityAddonId by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
 
     // "*/*": providers misreport .lwp as octet-stream; real validation
@@ -113,6 +119,26 @@ fun ModulesScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Spacer(Modifier.height(14.dp))
+                    Text("Addon protocol", style = MaterialTheme.typography.labelLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = addonProtocolInput == AddonProtocol.LASTWAVE,
+                            onClick = { addonProtocolInput = AddonProtocol.LASTWAVE },
+                        )
+                        Text("LastWave")
+                        Spacer(Modifier.width(18.dp))
+                        RadioButton(
+                            selected = addonProtocolInput == AddonProtocol.BITCHORD,
+                            onClick = { addonProtocolInput = AddonProtocol.BITCHORD },
+                        )
+                        Text("BitChord")
+                    }
+                    Text(
+                        "Choose the protocol implemented by this server. Both types can be enabled together.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             },
             confirmButton = {
@@ -120,7 +146,7 @@ fun ModulesScreen(
                     onClick = {
                         val toSave = addonInputText.trim()
                         if (toSave.isNotBlank()) {
-                            viewModel.saveAddon(editingAddonId, toSave)
+                            viewModel.saveAddon(editingAddonId, toSave, addonProtocolInput)
                             showAddonDialog = false
                         }
                     },
@@ -209,6 +235,77 @@ fun ModulesScreen(
                         }
 
                         Spacer(Modifier.height(8.dp))
+                        Text(
+                            if (AddonProtocol.normalize(addon.protocol) == AddonProtocol.BITCHORD) "BitChord-compatible addon"
+                            else "LastWave-compatible addon",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        if (AddonProtocol.normalize(addon.protocol) == AddonProtocol.BITCHORD) {
+                            val qualityOptions = addon.addonSettings
+                                .firstOrNull { it.key == "quality" }
+                                ?.options.orEmpty()
+                                .mapNotNull { option -> option.stringValue?.let { value -> value to (option.labelText ?: value) } }
+                                .distinctBy { it.first }
+                            if (qualityOptions.isNotEmpty()) {
+                                androidx.compose.foundation.layout.Box {
+                                    TextButton(onClick = {
+                                        expandedQualityAddonId = if (expandedQualityAddonId == addon.id) null else addon.id
+                                    }) {
+                                        val selected = addon.pickedQuality ?: qualityOptions.first().first
+                                        Text("Quality: ${qualityOptions.firstOrNull { it.first == selected }?.second ?: selected}")
+                                    }
+                                    DropdownMenu(
+                                        expanded = expandedQualityAddonId == addon.id,
+                                        onDismissRequest = { expandedQualityAddonId = null },
+                                    ) {
+                                        qualityOptions.forEach { (value, label) ->
+                                            DropdownMenuItem(
+                                                text = { Text(label) },
+                                                onClick = {
+                                                    viewModel.setAddonQuality(addon.id, value)
+                                                    expandedQualityAddonId = null
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (addon.requiresLosslessOutput) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Treat this phone as lossless-capable", style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            "Overrides the addon's device check only; it does not alter the actual audio route.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = addon.assumeLosslessOutput,
+                                        onCheckedChange = { viewModel.setAddonAssumeLosslessOutput(addon.id, it) },
+                                    )
+                                }
+                            }
+                            if (!addon.allowDownloads) {
+                                Text(
+                                    "Downloads are disabled by this addon.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (addon.requiresBitChordAuth) {
+                                Text(
+                                    "This addon requires official BitChord device verification; ForkWave cannot authenticate it.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
 
                         val statusText = when (health) {
                             is AddonHealth.Ok -> health.info ?: "Connected"
@@ -244,6 +341,7 @@ fun ModulesScreen(
                                     onClick = {
                                         editingAddonId = addon.id
                                         addonInputText = addon.url
+                                        addonProtocolInput = AddonProtocol.normalize(addon.protocol)
                                         showAddonDialog = true
                                     },
                                 ) {
@@ -265,6 +363,7 @@ fun ModulesScreen(
                     onClick = {
                         editingAddonId = null
                         addonInputText = ""
+                        addonProtocolInput = AddonProtocol.LASTWAVE
                         showAddonDialog = true
                     },
                     shape = RoundedCornerShape(20.dp),
