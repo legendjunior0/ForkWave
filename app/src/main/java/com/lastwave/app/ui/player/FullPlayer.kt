@@ -368,6 +368,8 @@ internal fun FullPlayer(
     onSetLyricsOffsetMs: ((Long) -> Unit)? = null,
     lyricsFontScale: Float = 1.0f,
     onSetLyricsFontScale: ((Float) -> Unit)? = null,
+    lyricsFont: LyricsFont = LyricsFont.CURSIVE,
+    onSetLyricsFont: ((LyricsFont) -> Unit)? = null,
     lyricsCentered: Boolean = false,
     onSetLyricsCentered: ((Boolean) -> Unit)? = null,
     /** 0 = floating lyrics buttons never auto-hide; 2..10 = idle seconds. */
@@ -1432,6 +1434,8 @@ internal fun FullPlayer(
                                     lyricsOffsetMs = lyricsOffsetMs,
                                     lyricsFontScale = lyricsFontScale,
                                     onLyricsFontScaleChange = onSetLyricsFontScale ?: {},
+                                    lyricsFont = lyricsFont,
+                                    onLyricsFontChange = onSetLyricsFont ?: {},
                                     controlsAutoHideSeconds = lyricsButtonsAutoHideSeconds,
                                     controlsVisibleState = lyricsControlsVisible,
                                     onControlsVisibleChange = { lyricsControlsVisible = it },
