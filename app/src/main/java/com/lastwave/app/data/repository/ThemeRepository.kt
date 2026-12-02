@@ -326,7 +326,7 @@ class ThemeRepository @Inject constructor(
             hideNavTabs = false,
             isLastWaveTheme = false,
             useLegacyColors = true,
-            appIcon = AppIcon.DEFAULT,
+            appIcon = AppIcon.BLACK,
         ),
     )
 
@@ -345,7 +345,15 @@ class ThemeRepository @Inject constructor(
 
     /** Startup heal: leaves exactly the saved icon's launcher alias enabled. */
     suspend fun reconcileAppIcon() {
-        val icon = themePreferences.prefs.first().appIcon
+        // Older installs persisted DEFAULT (the green launcher icon). Make the
+        // existing black LastWave mark the default without removing icon choices.
+        val storedIcon = themePreferences.prefs.first().appIcon
+        val icon = if (storedIcon == AppIcon.DEFAULT) {
+            themePreferences.setAppIcon(AppIcon.BLACK)
+            AppIcon.BLACK
+        } else {
+            storedIcon
+        }
         AppIconManager.reconcile(context, icon)
     }
 
