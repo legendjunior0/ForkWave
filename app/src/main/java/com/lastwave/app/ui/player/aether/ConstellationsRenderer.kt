@@ -57,7 +57,6 @@ private class Dust(val x: Float, val y: Float, val r: Float, val a: Float, val p
 private class Sprites(val cross: ImageBitmap, val glow: ImageBitmap)
 
 private val CameraSpring = FluidSpring(1.15f, 0.78f)
-private val ZoomSpring = FluidSpring(0.7f, 0.82f)
 private val PopSpring = FluidSpring(0.52f, 0.62f)
 private val BloomSpring = FluidSpring(0.38f, 0.82f)
 private val FadeSpring = FluidSpring(0.34f, 1f)
@@ -216,7 +215,6 @@ internal fun AetherConstellations(
         val sprites = remember(density) { makeSprites(density) }
         var clock by remember { mutableLongStateOf(position.value) }
         val camera = remember(figures) { FluidPoint(figures.firstOrNull()?.centre ?: Offset.Zero, CameraSpring) }
-        val zoom = remember(figures) { FluidValue(1f, ZoomSpring, unit = 1f / 400f) }
         var frame by remember { mutableLongStateOf(0L) }
         var seconds by remember { mutableFloatStateOf(0f) }
         LaunchedEffect(figures, playing, reduce) {
@@ -247,19 +245,15 @@ internal fun AetherConstellations(
                 } else {
                     camera.retarget(target)
                     camera.step(dt)
-                    val speed = hypot(camera.velocity.x, camera.velocity.y)
-                    zoom.retarget(1f - (speed / (w * 3.2f)).coerceIn(0f, 0.14f))
-                    zoom.step(dt)
                 }
                 frame++
-                if (!playing && (reduce || (hypot(camera.velocity.x, camera.velocity.y) < 1f && zoom.resting))) break
+                if (!playing && (reduce || hypot(camera.velocity.x, camera.velocity.y) < 1f)) break
             }
         }
         Canvas(Modifier.fillMaxSize()) {
             frame
             val t = clock
             val cam = camera.value
-            val k = zoom.value
             val focus = Offset(size.width / 2f, size.height * 0.47f)
             val origin = focus - cam
             dust.forEach { d ->
@@ -269,7 +263,6 @@ internal fun AetherConstellations(
                 drawCircle(Color.White.copy(alpha = d.a * twinkle), radius = d.r, center = Offset(px, py))
             }
             if (figures.isEmpty()) return@Canvas
-            scale(k, k, pivot = focus) {
                 val current = figures.indexOfLast { it.start <= t }
                 val from = max(0, current - 3)
                 val to = min(figures.lastIndex, max(current, 0))
@@ -283,7 +276,6 @@ internal fun AetherConstellations(
                     }
                     if (alpha > 0.01f) drawFigure(f, fi == current, t, alpha, origin, measurer, labels, sprites, bigStyle, smallStyle)
                 }
-            }
         }
     }
 }
