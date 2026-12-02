@@ -66,7 +66,11 @@ private val DrawSpring = FluidSpring(0.5f, 1f)
 private val DimSpring = FluidSpring(0.95f, 1f)
 
 
-private fun chart(\n    lines: List<LyricLine>, w: Float, h: Float,\n    displayMode: com.lastwave.app.ui.player.LyricsDisplayMode,\n    subLines: List<String?>?,\n): List<Figure> {
+private fun chart(
+    lines: List<LyricLine>, w: Float, h: Float,
+    displayMode: com.lastwave.app.ui.player.LyricsDisplayMode,
+    subLines: List<String?>?,
+): List<Figure> {
     val figures = ArrayList<Figure>()
     var centre = Offset.Zero
     var heading = 0f
