@@ -167,6 +167,11 @@ internal fun LyricsFontStyleScreen(
 
             item {
                 Text("Built-in fonts", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "12 script-focused Google Fonts. Noto Sans is automatically appended as the final glyph fallback for symbols, emoji and scripts not covered by the selected face.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             items(LyricsFont.entries.filter { it != LyricsFont.CUSTOM }, key = { it.id }) { font ->
                 val selected = misc.lyricsFont == font
