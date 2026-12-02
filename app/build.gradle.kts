@@ -603,3 +603,50 @@ tasks.matching {
 
 
 
+
+
+// The 12 requested script-focused Google Fonts are fetched into Android's font
+// resources before resource processing. This keeps them bundled in the APK
+// (offline-capable) without committing multi-megabyte binary blobs to Git.
+val lyricsGoogleFonts = mapOf(
+    "caveat.ttf" to "ofl/caveat/Caveat%5Bwght%5D.ttf",
+    "nanum_pen_script.ttf" to "ofl/nanumpenscript/NanumPenScript-Regular.ttf",
+    "yomogi.ttf" to "ofl/yomogi/Yomogi-Regular.ttf",
+    "zcool_kuaile.ttf" to "ofl/zcoolkuaile/ZCOOLKuaiLe-Regular.ttf",
+    "marhey.ttf" to "ofl/marhey/Marhey%5Bwght%5D.ttf",
+    "shantell_sans.ttf" to "ofl/shantellsans/ShantellSans%5BBNCE,INFM,SPAC,wght%5D.ttf",
+    "sriracha.ttf" to "ofl/sriracha/Sriracha-Regular.ttf",
+    "noto_sans_gurmukhi.ttf" to "ofl/notosansgurmukhi/NotoSansGurmukhi%5Bwdth,wght%5D.ttf",
+    "noto_sans_tamil.ttf" to "ofl/notosanstamil/NotoSansTamil%5Bwdth,wght%5D.ttf",
+    "noto_sans_telugu.ttf" to "ofl/notosanstelugu/NotoSansTelugu%5Bwdth,wght%5D.ttf",
+    "noto_sans_bengali.ttf" to "ofl/notosansbengali/NotoSansBengali%5Bwdth,wght%5D.ttf",
+    "noto_sans_fallback.ttf" to "ofl/notosans/NotoSans%5Bwdth,wght%5D.ttf",
+)
+val downloadLyricsGoogleFonts = tasks.register("downloadLyricsGoogleFonts") {
+    val fontDirectory = layout.projectDirectory.dir("src/main/res/font").asFile
+    val destinations = lyricsGoogleFonts.keys.map { File(fontDirectory, it) }
+    outputs.files(destinations)
+    doLast {
+        fontDirectory.mkdirs()
+        lyricsGoogleFonts.forEach { (fileName, relativeUrl) ->
+            val destination = File(fontDirectory, fileName)
+            if (!destination.isFile || destination.length() < 1024L) {
+                val temporary = File(fontDirectory, "$fileName.download")
+                val connection = java.net.URL(
+                    "https://raw.githubusercontent.com/google/fonts/main/$relativeUrl"
+                ).openConnection().apply {
+                    connectTimeout = 25_000
+                    readTimeout = 90_000
+                }
+                connection.getInputStream().use { input ->
+                    temporary.outputStream().use { output -> input.copyTo(output) }
+                }
+                check(temporary.length() >= 1024L) { "Google Font download was incomplete: $fileName" }
+                check(temporary.renameTo(destination)) { "Unable to install Google Font: $fileName" }
+            }
+        }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(downloadLyricsGoogleFonts)
+}
