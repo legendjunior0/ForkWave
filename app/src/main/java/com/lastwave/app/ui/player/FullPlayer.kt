@@ -743,8 +743,12 @@ internal fun FullPlayer(
             // layer fades out while the full-bleed cover backdrop fades in when
             // lyrics rotating background is disabled. When enabled, the fluid
             // background stays active across tabs.
+            // Player Lyrics is an overlay on the Now Playing tab, but it should
+            // use the same full-bleed translucent/blurred lyrics backdrop as the
+            // dedicated Lyrics tab. This keeps the treatment continuous behind the
+            // top status/header area instead of leaving that region on the raw player art.
             val lyricsVeil by animateFloatAsState(
-                targetValue = if (isLyricsTab && !showLyricsFluid) 1f else 0f,
+                targetValue = if ((isLyricsTab || playerLyricsActive) && !showLyricsFluid) 1f else 0f,
                 animationSpec = tween(350),
                 label = "lyricsVeil",
             )
