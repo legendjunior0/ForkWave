@@ -10,6 +10,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
+enum class LyricsFont(
+    val id: String,
+    val displayName: String,
+    val androidTypefaceName: String,
+    val composeFamily: FontFamily,
+) {
+    CURSIVE("cursive", "Cursive", "cursive", FontFamily.Cursive),
+    SERIF("serif", "Serif", "serif", FontFamily.Serif),
+    SANS_SERIF("sans-serif", "Sans Serif", "sans-serif", FontFamily.SansSerif),
+    MONOSPACE("monospace", "Monospace", "monospace", FontFamily.Monospace);
+
+    companion object {
+        fun fromId(id: String?): LyricsFont =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: CURSIVE
+    }
+}
+
 enum class LyricsStyle(val id: String, val displayName: String) {
     DEFAULT("default", "Default"),
     FLOW("flow", "Flow"),
