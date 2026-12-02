@@ -638,6 +638,7 @@ val lyricsGoogleFontLicenses = mapOf(
     "OFL-NotoSansFallback.txt" to "ofl/notosans/OFL.txt",
 )
 val downloadLyricsGoogleFonts = tasks.register("downloadLyricsGoogleFonts") {
+    notCompatibleWithConfigurationCache("Downloads and installs pinned Google Font resource files")
     val fontDirectory = layout.projectDirectory.dir("src/main/res/font").asFile
     val assetsDirectory = layout.projectDirectory.dir("src/main/assets/fonts").asFile
     val fontDestinations = lyricsGoogleFonts.keys.map { File(fontDirectory, it) }
