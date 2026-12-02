@@ -220,7 +220,13 @@ class ModulesViewModel @Inject constructor(
         viewModelScope.launch {
             _busy.value = true
             try {
-                val health = com.lastwave.app.data.addon.AddonClient(addon.url, nativeSecrets = nativeSecrets).health()
+                val health = com.lastwave.app.data.addon.AddonClient(
+                    addon.url,
+                    nativeSecrets = nativeSecrets,
+                    protocol = addon.protocol,
+                    addonSettings = addon.addonSettings,
+                    pickedQuality = addon.pickedQuality,
+                ).health()
                 _addonHealthMap.value = _addonHealthMap.value + (id to health)
                 _addonHealth.value = health
                 _notice.value = when (health) {
