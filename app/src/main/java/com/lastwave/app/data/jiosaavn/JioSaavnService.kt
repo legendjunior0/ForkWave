@@ -77,7 +77,15 @@ class JioSaavnService @Inject constructor(
                     val details = getSongDetails(match.songId) ?: match.song
                     val moreInfo = details.optJSONObject("more_info") ?: JSONObject()
                     val encryptedUrl = moreInfo.optString("encrypted_media_url")
-                    val decryptedUrl = decryptMediaUrl(encryptedUrl)
+                        .ifBlank { details.optString("encrypted_media_url") }
+                    val directUrl = moreInfo.optString("media_url")
+                        .ifBlank { details.optString("media_url") }
+                    val decryptedUrl = when {
+                        encryptedUrl.startsWith("https://") || encryptedUrl.startsWith("http://") -> encryptedUrl
+                        encryptedUrl.isNotBlank() -> decryptMediaUrl(encryptedUrl)
+                        directUrl.startsWith("https://") || directUrl.startsWith("http://") -> directUrl
+                        else -> ""
+                    }
                     val best = selectRendition(
                         decryptedUrl = decryptedUrl,
                         supports320 = moreInfo.optString("320kbps", details.optString("320kbps")).equals("true", ignoreCase = true),
@@ -152,28 +160,44 @@ class JioSaavnService @Inject constructor(
         return if (root.has("more_info")) root else null
     }
 
-    private fun requestJson(url: String): JSONObject? {
+    private suspend fun requestJson(url: String): JSONObject? {
         val request = Request.Builder()
             .url(url)
             .get()
             .apply { headers.forEach { (name, value) -> header(name, value) } }
             .build()
-        return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                Log.w(TAG, "JioSaavn API returned HTTP ${response.code}")
-                null
-            } else {
-                val body = response.body?.string().orEmpty()
-                runCatching { JSONObject(body) }.getOrElse {
-                    Log.w(TAG, "JioSaavn returned invalid JSON: ${it.message}")
-                    null
+        repeat(2) { attempt ->
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        Log.w(TAG, "JioSaavn API returned HTTP ${response.code} (attempt ${attempt + 1})")
+                        if (attempt == 0 && (response.code == 408 || response.code == 429 || response.code >= 500)) {
+                            kotlinx.coroutines.delay(250L)
+                            return@repeat
+                        }
+                        return null
+                    }
+                    val body = response.body?.string().orEmpty()
+                    return runCatching { JSONObject(body) }.getOrElse {
+                        Log.w(TAG, "JioSaavn returned invalid JSON: ${it.message}")
+                        null
+                    }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "JioSaavn request failed (attempt ${attempt + 1}): ${error.message}")
+                if (attempt == 0) kotlinx.coroutines.delay(250L) else return null
             }
         }
+        return null
     }
 
     private fun decryptMediaUrl(encryptedUrl: String): String {
         if (encryptedUrl.isBlank()) return ""
+        if (encryptedUrl.startsWith("https://") || encryptedUrl.startsWith("http://")) {
+            return encryptedUrl.replaceFirst("http://", "https://")
+        }
         return runCatching {
             val key = SecretKeySpec(DES_KEY.toByteArray(Charsets.UTF_8), "DES")
             val cipher = Cipher.getInstance("DES/ECB/PKCS5Padding")
