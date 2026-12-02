@@ -204,7 +204,7 @@ internal fun ContinuousLine(
 internal class OutlineGlyphs(context: Context, lyricsFont: com.lastwave.app.ui.player.LyricsFont) {
     // Every glyph is traced from the same typeface used by Constellations, so both modes
     // render the exact same letterforms rather than mixing the legacy vector hand with cursive.
-    private val italicTypeface: Typeface = Typeface.create(lyricsFont.androidTypefaceName, Typeface.NORMAL)
+    private val italicTypeface: Typeface = Typeface.create(lyricsFont.androidTypefaceName, Typeface.ITALIC)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = italicTypeface
         textSize = TEXT_SIZE
