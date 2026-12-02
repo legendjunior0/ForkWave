@@ -60,6 +60,7 @@ internal fun ContinuousLine(
     advancing: Boolean,
     description: String,
     darkBackground: Boolean = true,
+    lyricsFont: com.lastwave.app.ui.player.LyricsFont = com.lastwave.app.ui.player.LyricsFont.CURSIVE,
     fontScale: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
@@ -77,11 +78,11 @@ internal fun ContinuousLine(
         // Rounded so a resize by a pixel or two doesn't rebuild the drawing.
         val shape = (aspect * 50f).toInt() / 50f
         val context = LocalContext.current
-        val outlines = remember(context) { OutlineGlyphs(context) }
-        val composition by produceState<LineComposition?>(null, script, trackKey, shape) {
+        val outlines = remember(context, lyricsFont) { OutlineGlyphs(context, lyricsFont) }
+        val composition by produceState<LineComposition?>(null, script, trackKey, shape, lyricsFont) {
             value = null
             value = withContext(Dispatchers.Default) {
-                LineComposition(script, LineComposition.seedOf(trackKey), shape, { cp -> LineHand.glyph(cp) ?: outlines.glyph(cp) }, outlines::word)
+                LineComposition(script, LineComposition.seedOf(trackKey), shape, outlines::glyph, outlines::word)
             }
         }
         val current = composition ?: return@BoxWithConstraints
@@ -200,10 +201,10 @@ internal fun ContinuousLine(
  * outline so the pen still draws them as line (§12.2). Slanted like the hand, sized to its
  * x-height, cached; thread-safe (the composition is prepared off the main thread).
  */
-internal class OutlineGlyphs(context: Context) {
-    // Match Constellation's Android cursive family for glyphs the vector hand cannot draw.
-    // Latin glyphs supported by LineHand continue to use the original vector handwriting.
-    private val italicTypeface: Typeface = Typeface.create("cursive", Typeface.NORMAL)
+internal class OutlineGlyphs(context: Context, lyricsFont: com.lastwave.app.ui.player.LyricsFont) {
+    // Every glyph is traced from the same typeface used by Constellations, so both modes
+    // render the exact same letterforms rather than mixing the legacy vector hand with cursive.
+    private val italicTypeface: Typeface = Typeface.create(lyricsFont.androidTypefaceName, Typeface.NORMAL)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = italicTypeface
         textSize = TEXT_SIZE
@@ -226,19 +227,8 @@ internal class OutlineGlyphs(context: Context) {
      * forms are, and gone through in reading order.
      */
     fun word(word: String): Glyph? = synchronized(this) {
-        if (handWrites(word)) return null
         if (words.containsKey(word)) return words[word]
         buildWord(word).also { words[word] = it }
-    }
-
-    private fun handWrites(word: String): Boolean {
-        var i = 0
-        while (i < word.length) {
-            val cp = word.codePointAt(i)
-            if (Character.isLetter(cp) && LineHand.glyph(cp) == null) return false
-            i += Character.charCount(cp)
-        }
-        return true
     }
 
     private fun buildWord(word: String): Glyph? {
