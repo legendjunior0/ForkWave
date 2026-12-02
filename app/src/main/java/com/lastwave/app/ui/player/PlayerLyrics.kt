@@ -264,7 +264,7 @@ internal fun PlayerInlineLyrics(
                     }
                     val subLineStyle = remember(currentTextStyle, fontScale, selectedLyricsFontFamily) {
                         currentTextStyle.copy(
-                            fontFamily = if (useAppFont) lyricsSubLineFontFamily(boldFont) else FontFamily.Default,
+                            fontFamily = selectedLyricsFontFamily,
                             fontSize = (16f * fontScale).sp,
                             lineHeight = (22f * fontScale).sp,
                             fontWeight = FontWeight.Medium,

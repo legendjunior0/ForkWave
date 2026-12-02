@@ -307,7 +307,7 @@ internal fun ModernLyricsControlsHost(
     onShowFontSliderChange: (Boolean) -> Unit = {},
     onOpenLyricsSource: (() -> Unit)? = null,
     onOpenLyricsFontStyle: (() -> Unit)? = null,
-    lyricsFontScale: Float = 1f
+    lyricsFontScale: Float = 1f,
     onLyricsFontScaleChange: (Float) -> Unit = {},
     onLyricsFontScalePreview: (Float) -> Unit = {},
     primaryColor: Color = MaterialTheme.colorScheme.primary,
@@ -319,7 +319,6 @@ internal fun ModernLyricsControlsHost(
     onLyricsStyleChange: (LyricsStyle) -> Unit = {},
     lyricsFont: LyricsFont = LyricsFont.KALAM,
     onLyricsFontChange: (LyricsFont) -> Unit = {},
-    onOpenLyricsFontStyle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val progress by progressFlow.collectAsStateWithLifecycle(initialValue = progressInitial)
@@ -385,7 +384,7 @@ internal fun ModernLyricsControls(
     onShowFontSliderChange: (Boolean) -> Unit = {},
     onOpenLyricsSource: (() -> Unit)? = null,
     onOpenLyricsFontStyle: (() -> Unit)? = null,
-    lyricsFontScale: Float = 1f
+    lyricsFontScale: Float = 1f,
     onLyricsFontScaleChange: (Float) -> Unit = {},
     onLyricsFontScalePreview: (Float) -> Unit = {},
     primaryColor: Color = MaterialTheme.colorScheme.primary,
@@ -397,7 +396,6 @@ internal fun ModernLyricsControls(
     onLyricsStyleChange: (LyricsStyle) -> Unit = {},
     lyricsFont: LyricsFont = LyricsFont.KALAM,
     onLyricsFontChange: (LyricsFont) -> Unit = {},
-    onOpenLyricsFontStyle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var sliderPosition by remember(lyricsFontScale) { mutableFloatStateOf(lyricsFontScale) }
