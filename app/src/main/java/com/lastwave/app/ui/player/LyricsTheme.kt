@@ -168,26 +168,6 @@ internal fun loadLyricsTypeface(
 ): Typeface = automaticScriptTypeface(context)
 
 @Composable
-internal fun rememberLyricsTypeface
-        LyricsFont.KALAM -> scriptTypeface(context, R.font.kalam)
-        LyricsFont.CAVEAT -> scriptTypeface(context, R.font.caveat)
-        LyricsFont.NANUM_PEN_SCRIPT -> scriptTypeface(context, R.font.nanum_pen_script)
-        LyricsFont.YOMOGI -> scriptTypeface(context, R.font.yomogi)
-        LyricsFont.ZCOOL_KUAILE -> scriptTypeface(context, R.font.zcool_kuaile)
-        LyricsFont.MARHEY -> scriptTypeface(context, R.font.marhey)
-        LyricsFont.SHANTELL_SANS -> scriptTypeface(context, R.font.shantell_sans)
-        LyricsFont.SRIRACHA -> scriptTypeface(context, R.font.sriracha)
-        LyricsFont.NOTO_GURMUKHI -> scriptTypeface(context, R.font.noto_sans_gurmukhi)
-        LyricsFont.NOTO_TAMIL -> scriptTypeface(context, R.font.noto_sans_tamil)
-        LyricsFont.NOTO_TELUGU -> scriptTypeface(context, R.font.noto_sans_telugu)
-        LyricsFont.NOTO_BENGALI -> scriptTypeface(context, R.font.noto_sans_bengali)
-        LyricsFont.CUSTOM -> customFontPath
-            ?.let { path -> runCatching { Typeface.createFromFile(path) }.getOrNull() }
-            ?: scriptTypeface(context, R.font.kalam)
-        LyricsFont.CURSIVE -> Typeface.create("cursive", Typeface.NORMAL)
-        LyricsFont.SERIF -> Typeface.create("serif", Typeface.NORMAL)
-        LyricsFont.SANS_SERIF -> Typeface.create("sans-serif", Typeface.NORMAL)
-@Composable
 internal fun rememberLyricsTypeface(font: LyricsFont, customFontPath: String? = null): Typeface {
     val context = LocalContext.current
     return remember(context, font, customFontPath) { loadLyricsTypeface(context, font, customFontPath) }
