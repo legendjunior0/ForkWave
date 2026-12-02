@@ -752,6 +752,19 @@ internal fun FullPlayer(
                 animationSpec = tween(350),
                 label = "lyricsVeil",
             )
+            val lyricsBackdropActive = isLyricsTab || playerLyricsActive
+            // Landscape cover blur breathes gently by +/-20%, expanding beyond
+            // the artwork bounds and easing back without moving the player card.
+            val landscapeBlurTransition = rememberInfiniteTransition(label = "landscapeLyricsBlur")
+            val landscapeBlurScale by landscapeBlurTransition.animateFloat(
+                initialValue = 1.08f,
+                targetValue = 1.62f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(3600, easing = LinearOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "landscapeLyricsBlurScale",
+            )
             if (!isMonetBg && !isSolidBg) {
                 // Kept out of the glass capture: every motion step re-blurred each glass
                 // control (~2x frame cost). The fluid is already blurred, so it shows through.
@@ -762,7 +775,7 @@ internal fun FullPlayer(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer { alpha = (1f - lyricsVeil).coerceIn(0f, 1f) },
-                    extraBlur = isLyricsTab,
+                    extraBlur = lyricsBackdropActive,
                     rotatingBackgroundEnabled = if (isStaticBlurBg) false else if (isLyricsTab) showLyricsFluid else rotatingBackgroundEnabled,
                     lyricsRotatingBackgroundEnabled = if (isStaticBlurBg) false else lyricsRotatingBackgroundEnabled,
                     fluidBeatSyncEnabled = if (isStaticBlurBg) false else fluidBeatSyncEnabled,
@@ -771,7 +784,7 @@ internal fun FullPlayer(
                             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                                 listOf(
                                     BlurTransformation(
-                                        radius = if (currentTab == FullPlayerTab.LYRICS) 25 else 18,
+                                        radius = if (lyricsBackdropActive) 30 else 22,
                                         maxDimension = 100,
                                     )
                                 )
@@ -784,16 +797,17 @@ internal fun FullPlayer(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleX = 1.35f
-                                    scaleY = 1.35f
+                                    val baseScale = if (isTabletLandscape) landscapeBlurScale else 1.35f
+                                    scaleX = baseScale
+                                    scaleY = baseScale
                                     alpha = 0.9f
                                 }
                                 .then(
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                        if (currentTab == FullPlayerTab.LYRICS) {
-                                            Modifier.blur(36.dp)
+                                        if (lyricsBackdropActive) {
+                                            Modifier.blur(43.dp)
                                         } else {
-                                            Modifier.blur(20.dp)
+                                            Modifier.blur(24.dp)
                                         }
                                     } else {
                                         Modifier
