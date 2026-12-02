@@ -337,10 +337,6 @@ fun ModernLyricsPanel(
         }
     }
 
-    fun showLyricsToast(message: String) {
-        android.widget.Toast.makeText(translationContext, message, android.widget.Toast.LENGTH_SHORT).show()
-    }
-
     fun cancelTranslationLoad() {
         translationJob?.cancel()
         translationJob = null
