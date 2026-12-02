@@ -82,6 +82,8 @@ private data class TidalCandidateItem(
     val audioQuality: String = "",
     val bitDepth: Int? = null,
     val directStreamUrl: String? = null,
+    val format: String = "",
+    val sampleRate: Double? = null,
 ) {
     fun isHiResFlagged(): Boolean =
         (bitDepth ?: 0) > 16 ||
@@ -1115,9 +1117,11 @@ class LosslessMusicApi @Inject constructor(
                     isAtmos = track.isDolbyAtmos || track.atmos || track.audioModes.any { it.contains("DOLBY", ignoreCase = true) || it.contains("ATMOS", ignoreCase = true) },
                     isSpatial = track.audioModes.any { it.contains("360", ignoreCase = true) || it.contains("SPATIAL", ignoreCase = true) },
                     rawAddonId = track.id,
-                    audioQuality = track.audioQuality,
+                    audioQuality = track.audioQuality.ifBlank { track.audioQualitySnake },
                     bitDepth = track.bitDepth,
                     directStreamUrl = track.directStreamUrl,
+                    format = track.format,
+                    sampleRate = track.sampleRate,
                 )
             }
             .mapNotNull { item ->
@@ -1281,7 +1285,7 @@ class LosslessMusicApi @Inject constructor(
                     }
                 }
                 val streamError = streamResult.exceptionOrNull()
-                if (streamError != null) {
+                if (streamError != null && candidate.directStreamUrl.isNullOrBlank()) {
                     val isDefinitive = streamError.message?.contains("HTTP 429") == true ||
                         isNetworkException(streamError)
                     if (isDefinitive) {
@@ -1293,6 +1297,9 @@ class LosslessMusicApi @Inject constructor(
                     // song to YouTube: try the next entry / tier first.
                     Log.w(TAG, "resolveFromAddon: stream error for track '$trackId' q=$q (${streamError.message}); trying next candidate")
                     continue
+                }
+                if (streamError != null && !candidate.directStreamUrl.isNullOrBlank()) {
+                    Log.i(TAG, "resolveFromAddon: using search-row streamURL after /stream failed for '$trackId'")
                 }
                 val stream = streamResult.getOrNull()
 
@@ -1347,15 +1354,17 @@ class LosslessMusicApi @Inject constructor(
                 }
                 val manifestSampleRate = manifestSampleRateOf(rawUrl)
                 val manifestDepth = manifestBitDepthOf(rawUrl)
-                val streamSampleRate = stream?.sampleRate ?: 0.0
+                val streamSampleRate = stream?.sampleRate ?: candidate.sampleRate ?: 0.0
                 val rawSampleRate = if (streamSampleRate > 1000.0) streamSampleRate else if (streamSampleRate > 0.0) streamSampleRate * 1000.0 else 44100.0
                 val effectiveSampleRate = manifestSampleRate?.toDouble() ?: rawSampleRate
-                val streamCodec = stream?.codec.orEmpty().lowercase()
+                val streamCodec = (stream?.codec?.takeIf { it.isNotBlank() } ?: candidate.format).lowercase()
                 val isLossyCodec = streamCodec.contains("mp4a") || streamCodec.contains("aac") || streamCodec.contains("mp3") || streamCodec.contains("opus")
                 val rawUrlPath = rawUrl.substringBefore('?').lowercase()
                 val manifestCodec = manifestCodecOf(rawUrl)?.lowercase().orEmpty()
                 val explicitLosslessStream = !isLossyCodec && (
                     streamCodec.contains("flac") || manifestCodec.contains("flac") ||
+                        candidate.audioQuality.contains("LOSSLESS", ignoreCase = true) ||
+                        candidate.audioQuality.contains("HI_RES", ignoreCase = true) ||
                         rawUrlPath.endsWith(".flac") || (stream?.bitDepth ?: candidate.bitDepth ?: 0) > 16 ||
                         effectiveSampleRate > 48_000.0
                     )
