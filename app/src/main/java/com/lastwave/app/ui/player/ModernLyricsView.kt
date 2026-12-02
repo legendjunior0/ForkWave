@@ -530,7 +530,6 @@ fun ModernLyricsPanel(
                                             lyricsOffsetMs = lyricsOffsetMs,
                                             lyricsFont = lyricsFont,
                                             fontScale = effectiveFontScale,
-                                            renderScale = if (isFullscreen) 1.12f else 1f,
                                             subLines = visibleSubLines,
                                             displayMode = displayMode,
                                             subReveal = { subReveal.value },
