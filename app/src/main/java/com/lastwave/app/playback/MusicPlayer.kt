@@ -4812,7 +4812,7 @@ class MusicPlayer @Inject constructor(
 
     private val prefixDataSourceFactory: CacheDataSource.Factory by lazy {
         val upstream = OkHttpDataSource.Factory(
-            mediaHttpClient.newBuilder().callTimeout(2, java.util.concurrent.TimeUnit.SECONDS).build(),
+            mediaHttpClient.newBuilder().callTimeout(2, java.util.concurrent.TimeUnit.MINUTES).build(),
         ).setContentTypePredicate(HttpDataSource.REJECT_PAYWALL_TYPES)
             .setUserAgent(null)
             .setDefaultRequestProperties(NEUTRAL_MEDIA_HEADERS)
