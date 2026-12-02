@@ -255,7 +255,22 @@ fun ModernLyricsPanel(
     val targetLanguage = remember(translationLanguage) { translationWireTarget(translationLanguage) }
 
     // A new track, newly fetched lyrics or a different target language all
-    // invalidate whatever was computed for the old ones.
+    // invalidate the previous track's results, while preserving the chosen mode.
+    LaunchedEffect(translationTrackKey, translationLanguage, translatableLines) {
+        translationJob?.cancel()
+        romanizationJob?.cancel()
+        translationJob = null
+        romanizationJob = null
+        translationLoading = false
+        romanizationLoading = false
+        translationReady = null
+        visibleSubLines = null
+        subReveal.snapTo(0f)
+        romanizationReady = translatableLines?.takeIf { lines ->
+            lines.all { !it.transliteration.isNullOrBlank() }
+        }?.map { it.transliteration }
+    }
+
     // Prepare both alternate scripts as soon as this track's timed lyrics
     // arrive, during playback—not only after the user opens the options menu.
     // LyricsTranslation caches by track/language, so the buttons can switch
