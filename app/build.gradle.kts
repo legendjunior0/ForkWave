@@ -622,28 +622,48 @@ val lyricsGoogleFonts = mapOf(
     "noto_sans_bengali.ttf" to "ofl/notosansbengali/NotoSansBengali%5Bwdth,wght%5D.ttf",
     "noto_sans_fallback.ttf" to "ofl/notosans/NotoSans%5Bwdth,wght%5D.ttf",
 )
+val lyricsGoogleFontLicenses = mapOf(
+    "OFL-Caveat.txt" to "ofl/caveat/OFL.txt",
+    "OFL-NanumPenScript.txt" to "ofl/nanumpenscript/OFL.txt",
+    "OFL-Yomogi.txt" to "ofl/yomogi/OFL.txt",
+    "OFL-ZCOOLKuaiLe.txt" to "ofl/zcoolkuaile/OFL.txt",
+    "OFL-Marhey.txt" to "ofl/marhey/OFL.txt",
+    "OFL-ShantellSans.txt" to "ofl/shantellsans/OFL.txt",
+    "OFL-Sriracha.txt" to "ofl/sriracha/OFL.txt",
+    "OFL-NotoSansGurmukhi.txt" to "ofl/notosansgurmukhi/OFL.txt",
+    "OFL-NotoSansTamil.txt" to "ofl/notosanstamil/OFL.txt",
+    "OFL-NotoSansTelugu.txt" to "ofl/notosanstelugu/OFL.txt",
+    "OFL-NotoSansBengali.txt" to "ofl/notosansbengali/OFL.txt",
+    "OFL-NotoSansFallback.txt" to "ofl/notosans/OFL.txt",
+)
 val downloadLyricsGoogleFonts = tasks.register("downloadLyricsGoogleFonts") {
     val fontDirectory = layout.projectDirectory.dir("src/main/res/font").asFile
-    val destinations = lyricsGoogleFonts.keys.map { File(fontDirectory, it) }
-    outputs.files(destinations)
+    val assetsDirectory = layout.projectDirectory.dir("src/main/assets/fonts").asFile
+    val fontDestinations = lyricsGoogleFonts.keys.map { File(fontDirectory, it) }
+    val licenseDestinations = lyricsGoogleFontLicenses.keys.map { File(assetsDirectory, it) }
+    outputs.files(fontDestinations + licenseDestinations)
     doLast {
-        fontDirectory.mkdirs()
-        lyricsGoogleFonts.forEach { (fileName, relativeUrl) ->
-            val destination = File(fontDirectory, fileName)
-            if (!destination.isFile || destination.length() < 1024L) {
-                val temporary = File(fontDirectory, "$fileName.download")
-                val connection = java.net.URL(
-                    "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/$relativeUrl"
-                ).openConnection().apply {
-                    connectTimeout = 25_000
-                    readTimeout = 90_000
-                }
-                connection.getInputStream().use { input ->
-                    temporary.outputStream().use { output -> input.copyTo(output) }
-                }
-                check(temporary.length() >= 1024L) { "Google Font download was incomplete: $fileName" }
-                check(temporary.renameTo(destination)) { "Unable to install Google Font: $fileName" }
+        fun fetchPinnedFontAsset(relativeUrl: String, destination: File, minimumBytes: Long) {
+            if (destination.isFile && destination.length() >= minimumBytes) return
+            destination.parentFile.mkdirs()
+            val temporary = File(destination.parentFile, destination.name + ".download")
+            val connection = java.net.URL(
+                "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/$relativeUrl"
+            ).openConnection().apply {
+                connectTimeout = 25_000
+                readTimeout = 90_000
             }
+            connection.getInputStream().use { input ->
+                temporary.outputStream().use { output -> input.copyTo(output) }
+            }
+            check(temporary.length() >= minimumBytes) { "Google font asset download was incomplete: ${destination.name}" }
+            check(temporary.renameTo(destination)) { "Unable to install Google font asset: ${destination.name}" }
+        }
+        lyricsGoogleFonts.forEach { (fileName, relativeUrl) ->
+            fetchPinnedFontAsset(relativeUrl, File(fontDirectory, fileName), 1_024L)
+        }
+        lyricsGoogleFontLicenses.forEach { (fileName, relativeUrl) ->
+            fetchPinnedFontAsset(relativeUrl, File(assetsDirectory, fileName), 500L)
         }
     }
 }
