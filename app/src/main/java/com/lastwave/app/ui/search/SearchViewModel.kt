@@ -280,13 +280,13 @@ class SearchViewModel @Inject constructor(
                     songSuggestions = if (tab == SearchTab.TRACKS) results.take(5) else emptyList(),
                 )
             }
-            if (tab == SearchTab.TRACKS) {
+            if (tab == SearchTab.TRACKS && source == SearchSource.TRACKS) {
                 musicPlayer.warmLikelyPlays(results.map { it.toPlayableTrack() })
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            if (lastIssuedQuery != query || _uiState.value.query.trim() != query.trim() || _uiState.value.tab != tab) return
-            _uiState.update { it.copy(status = SearchStatus.EMPTY, results = emptyList()) }
+            if (lastIssuedQuery != query || _uiState.value.query.trim() != query.trim() || _uiState.value.tab != tab || _uiState.value.source != source) return
+            _uiState.update { it.copy(status = SearchStatus.EMPTY, results = emptyList(), statusMessage = e.message ?: "Search failed") }
         }
     }
 
