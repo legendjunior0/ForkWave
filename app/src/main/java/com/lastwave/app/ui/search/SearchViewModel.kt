@@ -94,12 +94,16 @@ class SearchViewModel @Inject constructor(
         }
 
         // Fast suggestions debounce (120ms)
-        suggestionsJob = viewModelScope.launch {
-            delay(120)
-            val suggestions = repository.getSuggestions(query)
-            if (_uiState.value.query == query) {
-                _uiState.update { it.copy(suggestions = suggestions) }
+        if (_uiState.value.source == SearchSource.TRACKS) {
+            suggestionsJob = viewModelScope.launch {
+                delay(120)
+                val suggestions = repository.getSuggestions(query)
+                if (_uiState.value.query == query && _uiState.value.source == SearchSource.TRACKS) {
+                    _uiState.update { it.copy(suggestions = suggestions) }
+                }
             }
+        } else {
+            _uiState.update { it.copy(suggestions = emptyList(), isShowingSuggestions = false) }
         }
 
         // Full search results debounce (350ms)
@@ -111,7 +115,7 @@ class SearchViewModel @Inject constructor(
 
     fun setSource(source: SearchSource) {
         if (_uiState.value.source == source) return
-        _uiState.update { it.copy(source = source, statusMessage = null, results = emptyList(), status = if (it.query.isBlank()) SearchStatus.IDLE else SearchStatus.LOADING) }
+        _uiState.update { it.copy(source = source, statusMessage = null, suggestions = emptyList(), songSuggestions = emptyList(), isShowingSuggestions = false, results = emptyList(), status = if (it.query.isBlank()) SearchStatus.IDLE else SearchStatus.LOADING) }
         val q = _uiState.value.query
         if (q.isNotBlank()) { debounceJob?.cancel(); suggestionsJob?.cancel(); triggerSearch(q, saveToHistory = false) }
     }
