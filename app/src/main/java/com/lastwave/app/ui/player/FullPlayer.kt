@@ -459,6 +459,7 @@ internal fun FullPlayer(
     val shuffleKineticStyle = { kineticSeed += 1 }
     var landscapeVideoAttemptedKey by remember { mutableStateOf<String?>(null) }
     var autoLandscapeVideoKey by remember { mutableStateOf<String?>(null) }
+    val hasLandscapeCanvasVideo = canvasEnabled && canvas?.wideUrl?.isNotBlank() == true
 
     // Landscape prefers a native wide Canvas asset. On phones, the synced
     // music-video resolver is tried first; the wide Canvas/cover remains the
@@ -471,10 +472,11 @@ internal fun FullPlayer(
         syncedVideoState,
         canWatchVideo,
         track.artworkUrl,
+        hasLandscapeCanvasVideo,
     ) {
         val canUseKineticVideo = kineticLrc.isNotBlank() &&
             track.artworkUrl?.startsWith("file://") != true
-        if (!isLandscape || !canUseKineticVideo) {
+        if (!isLandscape || !canUseKineticVideo || hasLandscapeCanvasVideo) {
             if (autoLandscapeVideoKey != null && showSyncedVideo) {
                 syncedVideoVm.setVideoActive(false)
             }
