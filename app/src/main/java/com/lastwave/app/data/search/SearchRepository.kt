@@ -224,8 +224,10 @@ class SearchRepository @Inject constructor(
                 details += "$label: blocked — official BitChord authentication required"
                 return@flatMap emptyList()
             }
-            // Lossless source playback must not be blocked by an unknown/non-lossless
-            // output route. Bluetooth may re-encode downstream; report that separately.
+            if (config.requiresLosslessOutput && !config.assumeLosslessOutput) {
+                details += "$label: blocked — addon requires a lossless-capable output; device override is off"
+                return@flatMap emptyList()
+            }
             val client = AddonClient(
                 config.url,
                 nativeSecrets = nativeSecrets,
@@ -253,8 +255,8 @@ class SearchRepository @Inject constructor(
                     listOfNotNull(depth, rate).joinToString(" / ")
                 } else quality
                 val outputLabel = if (config.requiresLosslessOutput) {
-                    " · lossless source; output codec unknown (Bluetooth may re-encode; playback allowed)"
-                } else " · output restriction not declared"
+                    " · requires lossless output (addon gate override ${if (config.assumeLosslessOutput) "on" else "off"}; this toggle does not verify the active output codec)"
+                } else " · no lossless-output gate"
                 SearchResultItem(
                     name = track.title,
                     artist = track.artist,
@@ -284,8 +286,9 @@ class SearchRepository @Inject constructor(
             ) else null
         if (config == null || !config.enabled) return null
         if (config.requiresBitChordAuth) throw IllegalStateException("This addon requires official BitChord authentication; this app cannot impersonate it.")
-        // Do not reject a source stream based on the active output codec.
-        // Lossless files can be decoded on lossy or unknown output routes.
+        if (config.requiresLosslessOutput && !config.assumeLosslessOutput) {
+            throw IllegalStateException("This addon requires a lossless output, but the output check is not satisfied.")
+        }
         val client = AddonClient(
             config.url,
             nativeSecrets = nativeSecrets,
