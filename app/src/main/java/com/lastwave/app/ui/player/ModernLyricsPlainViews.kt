@@ -166,7 +166,10 @@ internal fun ModernPlainLyricsView(
     lyricsCustomFontPath: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val selectedLyricsFontFamily = rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
+    val selectedLyricsFontFamily = lyricsFontFamilyForText(
+        plainLyrics,
+        rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath),
+    ) ?: rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
     val isRtl = remember(plainLyrics) { isRtlText(plainLyrics) }
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
