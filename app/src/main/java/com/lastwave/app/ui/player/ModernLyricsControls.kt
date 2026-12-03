@@ -756,6 +756,8 @@ internal fun LyricsOptionsMenuDialog(
     onLyricsFontScalePreview: (Float) -> Unit,
     displayMode: LyricsDisplayMode,
     translationAvailable: Boolean,
+    spotifyCanvasEnabledForTrack: Boolean = true,
+    onToggleSpotifyCanvasForTrack: (Boolean) -> Unit = {},
     onToggleTranslation: () -> Unit,
     onToggleRomanization: () -> Unit,
     lyricsOffsetMs: Long,
@@ -963,6 +965,13 @@ internal fun LyricsOptionsMenuDialog(
                             showStyleDialog = false
                         },
                         onDismiss = { showStyleDialog = false },
+                    )
+                }
+
+                LyricsOptionsRow(Icons.Rounded.Movie, "Spotify Canvas for this track", { onToggleSpotifyCanvasForTrack(!spotifyCanvasEnabledForTrack) }) {
+                    androidx.compose.material3.Switch(
+                        checked = spotifyCanvasEnabledForTrack,
+                        onCheckedChange = onToggleSpotifyCanvasForTrack,
                     )
                 }
 
