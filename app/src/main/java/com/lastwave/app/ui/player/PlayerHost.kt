@@ -832,7 +832,7 @@ internal fun ExpandedPlayer(
         lyricsButtonsAutoHideSeconds = settings.lyricsButtonsAutoHideSeconds,
         translationLanguage = settings.translationLanguage,
         canvas = canvas,
-        canvasEnabled = settings.canvasEnabled && currentTrack?.let { spotifyCanvasTrackKey(it) !in settings.canvasDisabledTrackKeys } == true,
+        canvasEnabled = settings.canvasEnabled && currentTrack?.let { viewModel.spotifyCanvasTrackKey(it) !in settings.canvasDisabledTrackKeys } == true,
         onToggleSpotifyCanvasForTrack = { enabled -> currentTrack?.let { viewModel.setSpotifyCanvasForTrack(it, enabled) } },
         canvasFullBleedEnabled = settings.canvasFullBleed,
         canvasGradientBlurEnabled = settings.canvasGradientBlurEnabled,
