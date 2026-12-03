@@ -282,7 +282,7 @@ fun ModulesScreen(
                                     Column(Modifier.weight(1f)) {
                                         Text("Treat this phone as lossless-capable", style = MaterialTheme.typography.bodyMedium)
                                         Text(
-                                            "Overrides the addon's device check only; it does not alter the actual audio route.",
+                                            "Advertises LHDC/lossless capability to the addon gate so it will return the stream; your actual Android audio route stays unchanged.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
