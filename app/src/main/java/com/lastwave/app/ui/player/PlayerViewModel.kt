@@ -527,7 +527,7 @@ class PlayerViewModel @Inject constructor(
                 settingsPreferences.settings.map { Triple(it.canvasEnabled, it.canvasOverCellular, it.canvasDisabledTrackKeys) }.distinctUntilChanged(),
             ) { track, (enabled, cellular, disabledTrackKeys) -> Triple(track, enabled, cellular, disabledTrackKeys) }.collect { (track, enabled, cellular, disabledTrackKeys) ->
                 val trackCanvasKey = track?.let(::spotifyCanvasTrackKey)
-                val trackEnabled = enabled && trackCanvasKey !in disabledTrackKeys
+                val trackEnabled = enabled && (trackCanvasKey == null || trackCanvasKey !in disabledTrackKeys)
                 val key = track?.let { "${it.videoId ?: ""}|${it.artist}|${it.title}|$trackEnabled|$cellular" }
                 if (key != currentCanvasTrackKey) {
                     currentCanvasTrackKey = key
