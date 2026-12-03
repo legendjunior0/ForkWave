@@ -31,8 +31,12 @@ class AddonClient(
         .build(),
     private val clientSecret: String? = null,
     private val nativeSecrets: NativeSecrets? = null,
+    private val protocol: String = AddonProtocol.LASTWAVE,
+    private val addonSettings: List<AddonSetting> = emptyList(),
+    private val pickedQuality: String? = null,
 ) {
     val baseUrl: String = normalizeBase(rawBaseUrl)
+    private val isBitChord: Boolean = AddonProtocol.normalize(protocol) == AddonProtocol.BITCHORD
 
     private val json = Json {
         isLenient = true
@@ -75,7 +79,7 @@ class AddonClient(
         val url = if (baseUrl.endsWith("/manifest.json")) baseUrl else "$baseUrl/manifest.json"
         try {
             val reqBuilder = Request.Builder().url(url).get()
-            signRequest(url, "GET", reqBuilder)
+            if (!isBitChord) signRequest(url, "GET", reqBuilder)
             val req = reqBuilder.build()
             client.newCall(req).awaitAddonResponse().let { res ->
                 Log.i("LastWaveAddonHttp", "operation=manifest elapsedMs=${res.elapsedMs} cache=${res.cacheState ?: "UNKNOWN"} timings=${res.timingMs}")
@@ -102,19 +106,29 @@ class AddonClient(
         quality: String,
         atmos: Boolean = false,
         warmTarget: String? = null,
+        title: String? = null,
+        artist: String? = null,
     ): Result<List<AddonTrack>> = withContext(Dispatchers.IO) {
         if (baseUrl.isBlank()) return@withContext Result.failure(IllegalArgumentException("Empty addon URL"))
         val q = query.trim()
         if (q.isBlank()) return@withContext Result.success(emptyList())
 
-        val encodedQ = URLEncoder.encode(q, "UTF-8")
-        val atmosParam = if (atmos) "auto" else "none"
-        val url = "$baseUrl/search?q=$encodedQ&quality=$quality&atmos=$atmosParam"
+        val url = if (isBitChord) {
+            val params = requestSettings(quality, atmos, isDownload = false).toMutableMap()
+            params["q"] = q
+            title?.takeIf { it.isNotBlank() }?.let { params["title"] = it }
+            artist?.takeIf { it.isNotBlank() }?.let { params["artist"] = it }
+            buildUrl("$baseUrl/search", params)
+        } else {
+            val encodedQ = URLEncoder.encode(q, "UTF-8")
+            val atmosParam = if (atmos) "auto" else "none"
+            "$baseUrl/search?q=$encodedQ&quality=$quality&atmos=$atmosParam"
+        }
 
         try {
             val reqBuilder = Request.Builder().url(url).get()
-            if (!warmTarget.isNullOrBlank()) reqBuilder.header("X-LW-Warm-Target", warmTarget)
-            signRequest(url, "GET", reqBuilder)
+            if (!isBitChord && !warmTarget.isNullOrBlank()) reqBuilder.header("X-LW-Warm-Target", warmTarget)
+            if (!isBitChord) signRequest(url, "GET", reqBuilder)
             val req = reqBuilder.build()
             client.newCall(req).awaitAddonResponse().let { res ->
                 Log.i("LastWaveAddonHttp", "operation=search elapsedMs=${res.elapsedMs} cache=${res.cacheState ?: "UNKNOWN"} timings=${res.timingMs}")
@@ -180,7 +194,7 @@ class AddonClient(
      */
     suspend fun prewarm(trackId: String, quality: String, atmos: Boolean): Boolean = withContext(Dispatchers.IO) {
         val cleanId = trackId.trim()
-        if (baseUrl.isBlank() || cleanId.isBlank()) return@withContext false
+        if (isBitChord || baseUrl.isBlank() || cleanId.isBlank()) return@withContext false
         val url = "$baseUrl/prewarm/$cleanId?quality=$quality&atmos=${if (atmos) "auto" else "none"}"
         try {
             val reqBuilder = Request.Builder().url(url).get()
@@ -206,20 +220,27 @@ class AddonClient(
         val cleanId = trackId.trim()
         if (cleanId.isBlank()) return@withContext Result.failure(IllegalArgumentException("Empty track id"))
 
-        val atmosParam = if (atmos) "auto" else "none"
-        val url = "$baseUrl/stream/$cleanId?quality=$quality&atmos=$atmosParam"
+        val url = if (isBitChord) {
+            val params = requestSettings(quality, atmos, isDownload).toMutableMap()
+            buildUrl("$baseUrl/stream/${encodePathSegment(cleanId)}", params)
+        } else {
+            val atmosParam = if (atmos) "auto" else "none"
+            "$baseUrl/stream/$cleanId?quality=$quality&atmos=$atmosParam"
+        }
 
         try {
             val reqBuilder = Request.Builder().url(url).get()
             val useStreamIntent = !isDownload || atmos || quality.equals("atmos", ignoreCase = true)
-            if (useStreamIntent) {
+            if (isBitChord) {
+                reqBuilder.header("User-Agent", if (isDownload) "ForkWave-Downloader/1.0" else "ForkWave-Player/1.0")
+            } else if (useStreamIntent) {
                 reqBuilder.header("X-LW-Intent", "stream")
                 reqBuilder.header("User-Agent", "LastWave-Player/1.0")
             } else {
                 reqBuilder.header("X-LW-Intent", "download")
                 reqBuilder.header("User-Agent", "LastWave-Downloader/1.0")
             }
-            signRequest(url, "GET", reqBuilder)
+            if (!isBitChord) signRequest(url, "GET", reqBuilder)
             val req = reqBuilder.build()
             client.newCall(req).awaitAddonResponse().let { res ->
                 Log.i("LastWaveAddonHttp", "operation=stream elapsedMs=${res.elapsedMs} cache=${res.cacheState ?: "UNKNOWN"} timings=${res.timingMs}")
@@ -257,10 +278,75 @@ class AddonClient(
         }
     }
 
+    /**
+     * BitChord-compatible request settings: declared defaults are retained,
+     * while the requested quality overrides the addon's default quality.
+     * A stored user choice is used only while it remains a valid option.
+     */
+    private fun requestSettings(quality: String, atmos: Boolean, isDownload: Boolean): Map<String, String> {
+        if (!isBitChord) {
+            return linkedMapOf(
+                "quality" to quality,
+                "atmos" to if (atmos) "auto" else "none",
+            )
+        }
+
+        val params = linkedMapOf<String, String>()
+        addonSettings.forEach { setting ->
+            val key = setting.key.trim()
+            if (key.isNotEmpty()) setting.defaultValue?.let { params[key] = it }
+        }
+
+        val qualitySetting = addonSettings.firstOrNull { it.key == "quality" }
+        val options = qualitySetting?.options.orEmpty().mapNotNull { it.stringValue }
+        val userPick = pickedQuality?.takeIf { it in options }
+        val selected = when {
+            quality.equals("high", ignoreCase = true) ->
+                options.firstOrNull { it.contains("high", true) || it.contains("320") || it.contains("normal", true) }
+            quality.equals("low", ignoreCase = true) ->
+                options.firstOrNull { it.contains("low", true) || it.contains("96") || it.contains("128") }
+            userPick != null -> userPick
+            quality.equals("hi_res", ignoreCase = true) ->
+                options.firstOrNull { it.contains("hi_res", true) || it.contains("hi-res", true) ||
+                    it.contains("24-bit", true) || it.contains("24bit", true) }
+            else -> options.firstOrNull()
+        }
+        if (quality.isNotBlank()) params["quality"] = selected ?: quality
+        if (atmos) params.putIfAbsent("atmos", "auto")
+        return params
+    }
+
+    private fun buildUrl(path: String, params: Map<String, String>): String {
+        if (params.isEmpty()) return path
+        val query = params.entries.joinToString("&") { (key, value) ->
+            "${URLEncoder.encode(key, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}"
+        }
+        return "$path?$query"
+    }
+
+    private fun encodePathSegment(value: String): String =
+        URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
     suspend fun health(): AddonHealth = withContext(Dispatchers.IO) {
         if (baseUrl.isBlank()) return@withContext AddonHealth.Rejected("Addon URL cannot be empty")
         manifest().fold(
             onSuccess = { m ->
+                if (isBitChord && m.requiresBitChordAuth) {
+                    return@fold AddonHealth.Rejected(
+                        "This addon requires official BitChord device verification; ForkWave cannot impersonate that app."
+                    )
+                }
+                // Some BitChord addons leave manifest public but protect /search.
+                // Probe it once so the connection status catches that challenge
+                // before the addon is placed into the playback chain.
+                if (isBitChord) {
+                    val probeError = probeSearch().exceptionOrNull()
+                    if (probeError?.message?.contains("HTTP 401") == true) {
+                        return@fold AddonHealth.Rejected(
+                            "Addon requested BitChord authentication; ForkWave cannot impersonate the official BitChord app."
+                        )
+                    }
+                }
                 val info = listOfNotNull(
                     m.displayName.takeIf { it.isNotBlank() },
                     m.version.takeIf { it.isNotBlank() }?.let { "v$it" }
@@ -268,10 +354,21 @@ class AddonClient(
                 AddonHealth.Ok(info)
             },
             onFailure = { err ->
-                if (probeSearch().isSuccess) {
-                    AddonHealth.Ok("Connected (search active)")
+                if (isBitChord && err.message?.contains("HTTP 401") == true) {
+                    AddonHealth.Rejected(
+                        "Addon requested BitChord authentication; ForkWave cannot impersonate the official BitChord app."
+                    )
                 } else {
-                    AddonHealth.Unreachable(err.message ?: "Could not connect to addon")
+                    val probe = probeSearch()
+                    val probeError = probe.exceptionOrNull()
+                    when {
+                        probe.isSuccess -> AddonHealth.Ok("Connected (search active)")
+                        isBitChord && probeError?.message?.contains("HTTP 401") == true ->
+                            AddonHealth.Rejected(
+                                "Addon requested BitChord authentication; ForkWave cannot impersonate the official BitChord app."
+                            )
+                        else -> AddonHealth.Unreachable(err.message ?: "Could not connect to addon")
+                    }
                 }
             }
         )

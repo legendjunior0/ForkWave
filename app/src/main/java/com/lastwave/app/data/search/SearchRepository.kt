@@ -8,6 +8,12 @@ import com.lastwave.app.data.generate.LocalAudioFormats
 import com.lastwave.app.data.localmusic.LocalOfflineRepository
 import com.lastwave.app.data.playlist.PlaylistRepository
 import com.lastwave.app.data.local.SessionPreferences
+import com.lastwave.app.data.local.SettingsPreferences
+import com.lastwave.app.data.addon.AddonClient
+import com.lastwave.app.data.addon.AddonProtocol
+import com.lastwave.app.data.lossless.NativeSecrets
+import com.lastwave.app.playback.PlayableTrack
+import kotlinx.coroutines.flow.first
 import com.lastwave.app.data.local.awaitLoadedSession
 import com.lastwave.app.data.music.InnerTubeMusicApi
 import com.lastwave.app.data.music.YouTubeMusicTrack
@@ -28,6 +34,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 enum class SearchTab { TRACKS, LOCAL, PODCASTS, ARTISTS, ALBUMS, PLAYLISTS, USERS }
+
+enum class SearchSource { TRACKS, LOCAL, MODULES }
 
 @Immutable
 data class SearchResultItem(
@@ -57,6 +65,8 @@ class SearchRepository @Inject constructor(
     private val http: OkHttpClient,
     private val playlistRepository: PlaylistRepository,
     private val localOfflineRepository: LocalOfflineRepository,
+    private val settingsPreferences: SettingsPreferences,
+    private val nativeSecrets: NativeSecrets,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val searchCache = object : LinkedHashMap<String, List<SearchResultItem>>(80, 0.75f, true) {
@@ -65,6 +75,11 @@ class SearchRepository @Inject constructor(
         }
     }
     private val cacheLock = Any()
+
+    @Volatile
+    private var addonSearchStatus: String = "Addon search has not run"
+
+    fun addonSearchStatus(): String = addonSearchStatus
 
     suspend fun getSuggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
@@ -90,8 +105,10 @@ class SearchRepository @Inject constructor(
         emptyList()
     }
 
-    suspend fun search(tab: SearchTab, query: String): List<SearchResultItem> {
+    suspend fun search(tab: SearchTab, query: String, source: SearchSource = SearchSource.TRACKS): List<SearchResultItem> {
         val trimmed = query.trim()
+        if (source == SearchSource.LOCAL) return searchLocal(trimmed)
+        if (source == SearchSource.MODULES) return searchAddonCatalog(trimmed)
         if (trimmed.isBlank()) return emptyList()
         val cacheKey = "${tab.name}:${trimmed.lowercase()}"
         if (tab != SearchTab.LOCAL) {
@@ -173,6 +190,138 @@ class SearchRepository @Inject constructor(
             }
         }
         return results
+    }
+
+    /**
+     * Search each enabled addon catalogue directly. Results retain their addon and
+     * track IDs so tapping one can request that exact provider's /stream endpoint.
+     */
+    private suspend fun searchAddonCatalog(query: String): List<SearchResultItem> {
+        if (query.isBlank()) return emptyList()
+        val prefs = settingsPreferences.settings.first()
+        // Keep addon catalogues searchable even when an addon is disabled for playback.
+        // The Modules search tab is discovery/indexing, not the playback enable switch.
+        val configs = prefs.httpAddons
+        val all = configs.toMutableList()
+        if (prefs.addonEnabled && prefs.addonUrl.isNotBlank() &&
+            all.none { AddonClient.normalizeBase(it.url) == AddonClient.normalizeBase(prefs.addonUrl) }
+        ) {
+            all += com.lastwave.app.data.local.HttpAddonConfig(
+                id = "legacy-addon",
+                url = prefs.addonUrl,
+                name = prefs.addonName ?: "Legacy addon",
+                enabled = true,
+            )
+        }
+        if (all.isEmpty()) {
+            addonSearchStatus = "No enabled addons. Enable a provider in Provider Modules."
+            return emptyList()
+        }
+        var connected = 0
+        var totalHits = 0
+        val details = mutableListOf<String>()
+        val mapped = all.flatMap { config ->
+            val label = config.name.ifBlank { "Addon" }
+            if (config.requiresBitChordAuth) {
+                details += "$label: blocked — official BitChord authentication required"
+                return@flatMap emptyList()
+            }
+            if (config.requiresLosslessOutput && !config.assumeLosslessOutput) {
+                details += "$label: blocked — addon requires a lossless-capable output; device override is off"
+                return@flatMap emptyList()
+            }
+            val client = AddonClient(
+                config.url,
+                nativeSecrets = nativeSecrets,
+                protocol = config.protocol,
+                addonSettings = config.addonSettings,
+                pickedQuality = config.pickedQuality,
+            )
+            val outcome = client.search(query, "lossless", atmos = false)
+            val response = outcome.getOrElse {
+                details += "$label: search failed — ${it.message ?: "request error"}"
+                return@flatMap emptyList()
+            }
+            connected++
+            totalHits += response.size
+            details += "$label: connected · ${response.size} search hits"
+            response.filter { it.id.isNotBlank() && it.title.isNotBlank() }.map { track ->
+                val quality = listOf(track.audioQuality, track.quality, track.format)
+                    .firstOrNull { it.isNotBlank() } ?: "Quality not reported"
+                val lossless = (track.bitDepth != null && track.bitDepth!! >= 16) ||
+                    quality.contains("flac", true) || quality.contains("lossless", true) ||
+                    quality.contains("24-bit", true) || quality.contains("24bit", true)
+                val qualityLabel = if (lossless) {
+                    val depth = track.bitDepth?.let { "$it-bit" } ?: "Lossless"
+                    val rate = track.sampleRate?.let { "${it.toInt()}kHz" }
+                    listOfNotNull(depth, rate).joinToString(" / ")
+                } else quality
+                val outputLabel = if (config.requiresLosslessOutput) {
+                    " · requires lossless output (addon gate override ${if (config.assumeLosslessOutput) "on" else "off"}; this toggle does not verify the active output codec)"
+                } else " · no lossless-output gate"
+                SearchResultItem(
+                    name = track.title,
+                    artist = track.artist,
+                    url = track.directStreamUrl.orEmpty(),
+                    artworkUrl = track.artworkURL,
+                    subtitle = "$label • $qualityLabel$outputLabel",
+                    entityId = "addonsearch:${config.id}:${track.id}",
+                    durationMs = (track.duration.takeIf { it > 0.0 }?.times(1000.0))?.toLong(),
+                )
+            }
+        }.take(100)
+        addonSearchStatus = "Addon search: $connected/${all.size} endpoints responded · $totalHits tracks\n" + details.joinToString("  |  ") + "\nPlayback: search confirms endpoint response only; /stream is tested on tap, so a result is not marked playable until its stream resolves."
+        return mapped
+    }
+
+    /** Resolve a Modules-tab row through its originating addon, never YouTube. */
+    suspend fun resolveAddonSearchResult(item: SearchResultItem): PlayableTrack? {
+        val parts = item.entityId?.split(":", limit = 3) ?: return null
+        if (parts.size != 3 || parts[0] != "addonsearch") return null
+        val prefs = settingsPreferences.settings.first()
+        val config = prefs.httpAddons.firstOrNull { it.id == parts[1] }
+            ?: if (prefs.addonEnabled && prefs.addonUrl.isNotBlank() &&
+                parts[1] == "legacy-addon"
+            ) com.lastwave.app.data.local.HttpAddonConfig(
+                id = "legacy-addon", url = prefs.addonUrl, name = prefs.addonName ?: "Addon",
+                protocol = AddonProtocol.LASTWAVE,
+            ) else null
+        if (config == null || !config.enabled) return null
+        if (config.requiresBitChordAuth) throw IllegalStateException("This addon requires official BitChord authentication; this app cannot impersonate it.")
+        if (config.requiresLosslessOutput && !config.assumeLosslessOutput) {
+            throw IllegalStateException("This addon requires a lossless output, but the output check is not satisfied.")
+        }
+        val client = AddonClient(
+            config.url,
+            nativeSecrets = nativeSecrets,
+            protocol = config.protocol,
+            addonSettings = config.addonSettings,
+            pickedQuality = config.pickedQuality,
+        )
+        val stream = client.stream(parts[2], "lossless").getOrElse {
+            throw IllegalStateException("Addon stream request failed: ${it.message ?: "unknown error"}")
+        }
+        val url = stream.directUrls.firstOrNull() ?: stream.dataUrl
+            ?: throw IllegalStateException("Addon returned no direct playable URL (format: ${stream.format}).")
+        val mime = when (stream.format.lowercase()) {
+            "flac" -> "audio/flac"
+            "mp3" -> "audio/mpeg"
+            "m4a", "mp4", "aac" -> "audio/mp4"
+            "opus", "ogg" -> "audio/ogg"
+            "hls", "m3u8" -> "application/vnd.apple.mpegurl"
+            "dash", "mpd" -> "application/dash+xml"
+            else -> null
+        }
+        return PlayableTrack(
+            title = item.name,
+            artist = item.artist.orEmpty(),
+            album = item.subtitle,
+            artworkUrl = item.artworkUrl,
+            playbackUrl = url,
+            playbackMimeType = mime,
+            sourceName = config.name.ifBlank { if (config.protocol == AddonProtocol.BITCHORD) "BitChord addon" else "LastWave addon" },
+            durationMs = item.durationMs,
+        )
     }
 
     private suspend fun searchLocal(query: String): List<SearchResultItem> {
