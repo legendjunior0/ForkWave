@@ -1144,6 +1144,21 @@ internal fun FullPlayer(
                     }
                 }
 
+                // On phones, landscape Canvas/cover playback fills the player
+                // background rather than the centered artwork card. Render the
+                // kinetic layer at the same root level so it sits over that
+                // wide video, while the synced-video player owns its own layer.
+                if (!isTablet && isLandscape && !isVideoActive && kineticLrc.isNotBlank()) {
+                    KineticLyricsPlayerOverlay(
+                        player = player,
+                        lrc = kineticLrc,
+                        offsetMs = lyricsOffsetMs,
+                        seed = kineticSeed,
+                        onShuffle = shuffleKineticStyle,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
                 // Player Lyrics puts white text over the art: a scrim keeps it
                 // legible without hiding what plays behind. Read only in draw.
                 val playerLyricsScrim = animateFloatAsState(
@@ -1863,17 +1878,6 @@ internal fun FullPlayer(
                                                 )
                                             }
                                             }
-                                        }
-
-                                        if (!isVideoActive && isLandscape && kineticLrc.isNotBlank()) {
-                                            KineticLyricsPlayerOverlay(
-                                                player = player,
-                                                lrc = kineticLrc,
-                                                offsetMs = lyricsOffsetMs,
-                                                seed = kineticSeed,
-                                                onShuffle = shuffleKineticStyle,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
                                         }
 
                                         androidx.compose.animation.AnimatedVisibility(
