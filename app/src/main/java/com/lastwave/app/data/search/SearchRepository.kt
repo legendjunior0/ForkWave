@@ -255,7 +255,7 @@ class SearchRepository @Inject constructor(
                     listOfNotNull(depth, rate).joinToString(" / ")
                 } else quality
                 val outputLabel = if (config.requiresLosslessOutput) {
-                    " · requires lossless output (addon gate override ${if (config.assumeLosslessOutput) "on" else "off"}; Bluetooth codec detection unavailable)"
+                    " · requires lossless output (addon gate override ${if (config.assumeLosslessOutput) "on" else "off"}; this toggle does not verify the active output codec)"
                 } else " · no lossless-output gate"
                 SearchResultItem(
                     name = track.title,
