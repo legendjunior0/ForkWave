@@ -10,6 +10,7 @@ import com.lastwave.app.data.search.SearchHistoryRepository
 import com.lastwave.app.data.search.SearchRepository
 import com.lastwave.app.data.search.SearchResultItem
 import com.lastwave.app.data.search.SearchTab
+import com.lastwave.app.data.search.SearchSource
 import com.lastwave.app.playback.MediaType
 import com.lastwave.app.playback.MusicPlayer
 import com.lastwave.app.playback.PlayableTrack
@@ -30,6 +31,8 @@ enum class SearchStatus { IDLE, LOADING, EMPTY, RESULTS }
 data class SearchUiState(
     val query: String = "",
     val tab: SearchTab = SearchTab.TRACKS,
+    val source: SearchSource = SearchSource.TRACKS,
+    val statusMessage: String? = null,
     val status: SearchStatus = SearchStatus.IDLE,
     val results: List<SearchResultItem> = emptyList(),
     val suggestions: List<String> = emptyList(),
@@ -106,6 +109,13 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    fun setSource(source: SearchSource) {
+        if (_uiState.value.source == source) return
+        _uiState.update { it.copy(source = source, statusMessage = null, results = emptyList(), status = if (it.query.isBlank()) SearchStatus.IDLE else SearchStatus.LOADING) }
+        val q = _uiState.value.query
+        if (q.isNotBlank()) { debounceJob?.cancel(); suggestionsJob?.cancel(); triggerSearch(q, saveToHistory = false) }
+    }
+
     fun setTab(tab: SearchTab) {
         if (_uiState.value.tab == tab) return
         _uiState.update {
@@ -167,6 +177,21 @@ class SearchViewModel @Inject constructor(
 
     fun playResult(item: SearchResultItem) {
         searchQueueJob?.cancel()
+        if (_uiState.value.source == SearchSource.MODULES) {
+            viewModelScope.launch {
+                _uiState.update { it.copy(statusMessage = "Resolving direct addon stream…") }
+                try {
+                    val exact = repository.resolveAddonSearchResult(item)
+                        ?: throw IllegalStateException("This addon result is no longer available. Refresh the Modules search.")
+                    musicPlayer.play(exact, sourceLabel = "Modules", startRadio = false)
+                    _uiState.update { it.copy(statusMessage = "Playing directly from addon") }
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    _uiState.update { it.copy(statusMessage = "Addon playback failed: ${e.message ?: "unknown error"}") }
+                }
+            }
+            return
+        }
         val tab = _uiState.value.tab
         when (tab) {
             SearchTab.TRACKS -> {
@@ -237,16 +262,17 @@ class SearchViewModel @Inject constructor(
 
     private suspend fun runSearch(query: String, saveToHistory: Boolean) {
         val tab = _uiState.value.tab
+        val source = _uiState.value.source
         lastIssuedQuery = query
         _uiState.update { it.copy(status = SearchStatus.LOADING) }
         if (saveToHistory) {
             historyRepository.add(query)
         }
         try {
-            val results = repository.search(tab, query)
+            val results = repository.search(tab, query, source)
             // Stale-response guard: discard if the user has typed something
             // new since this call was issued.
-            if (lastIssuedQuery != query || _uiState.value.query.trim() != query.trim() || _uiState.value.tab != tab) return
+            if (lastIssuedQuery != query || _uiState.value.query.trim() != query.trim() || _uiState.value.tab != tab || _uiState.value.source != source) return
             _uiState.update {
                 it.copy(
                     status = if (results.isEmpty()) SearchStatus.EMPTY else SearchStatus.RESULTS,
