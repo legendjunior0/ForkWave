@@ -287,7 +287,17 @@ android {
 
     val requestsRelease =
         gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
-    val base64Key = resolveSecret("SIGNING_KEY")
+    val suppliedBase64Key = resolveSecret("SIGNING_KEY")
+    // CI newline normalization can damage a base64 value. Validate it before
+    // trusting the environment, then use the repository's configured encoded
+    // keystore file as the fallback source.
+    val base64Key = suppliedBase64Key.takeIf {
+        runCatching { Base64.getDecoder().decode(it.trim()) }.isSuccess
+    } ?: rootProject.file("signing/release-keystore.b64")
+        .takeIf { it.isFile && it.length() > 0L }
+        ?.readText()
+        ?.filterNot { it.isWhitespace() }
+        .orEmpty()
     val storeFilePath = resolveSecret("RELEASE_STORE_FILE")
     val storePasswordProp = resolveSecret("RELEASE_STORE_PASSWORD", "KEY_STORE_PASSWORD")
     val keyAliasProp = resolveSecret("RELEASE_KEY_ALIAS", "ALIAS").ifBlank { "release_key" }
