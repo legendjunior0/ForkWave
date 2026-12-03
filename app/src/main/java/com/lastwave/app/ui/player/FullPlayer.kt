@@ -479,9 +479,7 @@ internal fun FullPlayer(
                 syncedVideoVm.setVideoActive(false)
             }
             autoLandscapeVideoKey = null
-            if (!isLandscape || !canUseKineticVideo) {
-                landscapeVideoAttemptedKey = null
-            }
+            landscapeVideoAttemptedKey = null
             return@LaunchedEffect
         }
 
@@ -503,9 +501,12 @@ internal fun FullPlayer(
             }
         }
 
-        if (autoLandscapeVideoKey == kineticTrackKey && syncedVideoState is SyncedVideoUiState.Error) {
-            // A missing/failed landscape source must reveal the native wide
-            // Canvas or artwork, not leave a black video error surface.
+        if (autoLandscapeVideoKey == kineticTrackKey &&
+            syncedVideoState is SyncedVideoUiState.Error &&
+            !canWatchVideo
+        ) {
+            // A verified no-match for this track reveals the native wide
+            // Canvas/artwork instead of an error surface over it.
             autoLandscapeVideoKey = null
             syncedVideoVm.setVideoActive(false)
         }
@@ -1860,6 +1861,16 @@ internal fun FullPlayer(
                                                 )
                                             }
                                             }
+                                        }
+
+                                        if (!isVideoActive && isLandscape && kineticLrc.isNotBlank()) {
+                                            KineticLyricsPlayerOverlay(
+                                                player = player,
+                                                lrc = kineticLrc,
+                                                offsetMs = lyricsOffsetMs,
+                                                seed = kineticSeed,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
                                         }
 
                                         androidx.compose.animation.AnimatedVisibility(
