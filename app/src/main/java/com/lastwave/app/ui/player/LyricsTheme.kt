@@ -13,7 +13,8 @@ import androidx.compose.ui.unit.sp
 enum class LyricsStyle(val id: String, val displayName: String) {
     DEFAULT("default", "Default"),
     FLOW("flow", "Flow"),
-    HALO("halo", "Halo");
+    HALO("halo", "Halo"),
+    KINETIC("kinetic", "Kinetic (Landscape)");
 
     companion object {
         fun fromId(id: String?): LyricsStyle =
@@ -280,5 +281,9 @@ fun LyricsStyle.toThemeSpec(): LyricsThemeSpec = when (this) {
         transitionDelayMs = 0,
         transitionEasing = FastOutSlowInEasing,
     )
+
+    // Kinetic is a separate playhead-driven overlay. The standard lyrics
+    // surface keeps a safe baseline theme when the phone is in portrait mode.
+    LyricsStyle.KINETIC -> LyricsThemeSpec()
 
 }
