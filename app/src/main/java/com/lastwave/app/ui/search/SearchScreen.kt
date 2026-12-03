@@ -1164,13 +1164,17 @@ private fun SearchFilterPills(
     onTabSelected: (SearchTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Tracks and Local are source selectors in the row above; this row is
-    // reserved for the four media/category filters requested for this layout.
-    val tabs = listOf(
+    var browseExpanded by remember { mutableStateOf(false) }
+    val directTabs = listOf(
+        SearchTab.TRACKS to R.string.search_tab_tracks,
+        SearchTab.LOCAL to R.string.search_tab_local,
+    )
+    val browseTabs = listOf(
         SearchTab.PODCASTS to R.string.search_tab_podcasts,
         SearchTab.ARTISTS to R.string.search_tab_artists,
         SearchTab.ALBUMS to R.string.search_tab_albums,
         SearchTab.PLAYLISTS to R.string.search_tab_playlists,
+        SearchTab.USERS to R.string.search_tab_users,
     )
     val colors = FilledTonalToggleButtonDefaults.filledTonalToggleButtonColors(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
@@ -1180,22 +1184,16 @@ private fun SearchFilterPills(
     )
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        tabs.forEachIndexed { index, (tab, labelRes) ->
+        directTabs.forEach { (tab, labelRes) ->
             val selected = selectedTab == tab
-            val shapes = when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
             FilledTonalToggleButton(
                 checked = selected,
                 onCheckedChange = { onTabSelected(tab) },
-                shapes = shapes,
                 colors = colors,
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
                 modifier = Modifier.weight(1f).height(36.dp),
             ) {
                 Text(
@@ -1205,6 +1203,53 @@ private fun SearchFilterPills(
                     ),
                     maxLines = 1,
                 )
+            }
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            val browseSelected = selectedTab in browseTabs.map { it.first }
+            FilledTonalToggleButton(
+                checked = browseSelected,
+                onCheckedChange = { browseExpanded = true },
+                colors = colors,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().height(36.dp),
+            ) {
+                Icon(Icons.Rounded.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Browse",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (browseSelected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                )
+            }
+            androidx.compose.material3.DropdownMenu(
+                expanded = browseExpanded,
+                onDismissRequest = { browseExpanded = false },
+            ) {
+                browseTabs.forEach { (tab, labelRes) ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(labelRes)) },
+                        onClick = {
+                            browseExpanded = false
+                            onTabSelected(tab)
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = when (tab) {
+                                    SearchTab.PODCASTS -> Icons.Rounded.Mic
+                                    SearchTab.ARTISTS -> Icons.Rounded.Person
+                                    SearchTab.ALBUMS -> Icons.Rounded.Album
+                                    SearchTab.PLAYLISTS -> Icons.AutoMirrored.Rounded.QueueMusic
+                                    SearchTab.USERS -> Icons.Rounded.Person
+                                    else -> Icons.Rounded.Explore
+                                },
+                                contentDescription = null,
+                            )
+                        },
+                    )
+                }
             }
         }
     }
