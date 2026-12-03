@@ -1122,7 +1122,6 @@ private fun SearchResultRow(
 }
 
 @Composable
-@Composable
 private fun SearchSourceFilterPills(
     selectedSource: SearchSource,
     onSourceSelected: (SearchSource) -> Unit,
@@ -1171,6 +1170,7 @@ private fun SearchSourceFilterPills(
     }
 }
 
+@Composable
 private fun SearchFilterPills(
     selectedTab: SearchTab,
     onTabSelected: (SearchTab) -> Unit,
