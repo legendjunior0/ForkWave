@@ -1149,7 +1149,11 @@ private fun SearchSourceFilterPills(
     ) {
         tabs.forEachIndexed { index, (source, label) ->
             val selected = selectedSource == source
-            val shapes = RoundedCornerShape(50)
+            val shapes = when (index) {
+                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+            }
             FilledTonalToggleButton(
                 checked = selected,
                 onCheckedChange = { onSourceSelected(source) },
