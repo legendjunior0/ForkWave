@@ -5,6 +5,7 @@ import android.util.Log
 import com.lastwave.app.data.artwork.awaitSuccessfulBodyOrNull
 import com.lastwave.app.data.plugin.ModuleManager
 import com.lastwave.app.data.addon.AddonClient
+import com.lastwave.app.data.addon.AddonProtocol
 import com.lastwave.app.data.addon.AddonTrack
 import com.lastwave.app.data.addon.AddonStream
 import com.lastwave.app.data.addon.HybridMediaServer
@@ -81,6 +82,8 @@ private data class TidalCandidateItem(
     val audioQuality: String = "",
     val bitDepth: Int? = null,
     val directStreamUrl: String? = null,
+    val format: String = "",
+    val sampleRate: Double? = null,
 ) {
     fun isHiResFlagged(): Boolean =
         (bitDepth ?: 0) > 16 ||
@@ -760,10 +763,33 @@ class LosslessMusicApi @Inject constructor(
         }
     }
 
-    suspend fun getAllEnabledCredentials(): List<BackendCredentials> =
-        settingsPreferences.settings.first().enabledHttpAddons.map {
-            BackendCredentials(baseUrl = AddonClient.normalizeBase(it.url), apiKey = "addon", isAddon = true)
+    suspend fun getAllEnabledCredentials(isDownload: Boolean = false): List<BackendCredentials> =
+        settingsPreferences.settings.first().enabledHttpAddons
+            .filter { config ->
+                (!isDownload || config.allowDownloads) &&
+                    (AddonProtocol.normalize(config.protocol) != AddonProtocol.BITCHORD ||
+                        !config.requiresBitChordAuth) &&
+                    (AddonProtocol.normalize(config.protocol) != AddonProtocol.BITCHORD ||
+                        !config.requiresLosslessOutput || config.assumeLosslessOutput)
+            }
+            .map {
+                BackendCredentials(baseUrl = AddonClient.normalizeBase(it.url), apiKey = "addon", isAddon = true)
+            }
+
+    private suspend fun createAddonClient(baseUrl: String): AddonClient {
+        val normalized = AddonClient.normalizeBase(baseUrl)
+        val config = settingsPreferences.settings.first().httpAddons.firstOrNull {
+            AddonClient.normalizeBase(it.url) == normalized
         }
+        return AddonClient(
+            normalized,
+            resolutionClient,
+            nativeSecrets = nativeSecrets,
+            protocol = config?.protocol ?: AddonProtocol.LASTWAVE,
+            addonSettings = config?.addonSettings.orEmpty(),
+            pickedQuality = config?.pickedQuality,
+        )
+    }
 
     suspend fun getCredentials(): BackendCredentials? = withContext(Dispatchers.IO) {
         getAllEnabledCredentials().firstOrNull()
@@ -808,7 +834,7 @@ class LosslessMusicApi @Inject constructor(
         excludedUrls: Set<String>,
         isDownload: Boolean,
     ): LosslessAudioStream? {
-        val allCreds = getAllEnabledCredentials()
+        val allCreds = getAllEnabledCredentials(isDownload)
         if (allCreds.isEmpty()) {
             return null
         }
@@ -1038,10 +1064,17 @@ class LosslessMusicApi @Inject constructor(
             val key = "${creds.baseUrl}|${plan.qualityParam}|${plan.isAtmosPreferred}|${targetSeconds ?: 0}|$query"
             val fresh = synchronized(warmedSearchKeys) { warmedSearchKeys.put(key, Unit) == null }
             if (!fresh) continue
-            val client = AddonClient(creds.baseUrl, resolutionClient, nativeSecrets = nativeSecrets)
+            val client = createAddonClient(creds.baseUrl)
             val result = try {
                 currentCoroutineContext().ensureActive()
-                client.search(query, plan.qualityParam, plan.isAtmosPreferred, warmTarget)
+                client.search(
+                    query,
+                    plan.qualityParam,
+                    plan.isAtmosPreferred,
+                    warmTarget,
+                    title = title,
+                    artist = artist,
+                )
             } catch (cancelled: CancellationException) {
                 // An abandoned warm-up did not populate the server cache.
                 synchronized(warmedSearchKeys) { warmedSearchKeys.remove(key) }
@@ -1102,9 +1135,11 @@ class LosslessMusicApi @Inject constructor(
                     isAtmos = track.isDolbyAtmos || track.atmos || track.audioModes.any { it.contains("DOLBY", ignoreCase = true) || it.contains("ATMOS", ignoreCase = true) },
                     isSpatial = track.audioModes.any { it.contains("360", ignoreCase = true) || it.contains("SPATIAL", ignoreCase = true) },
                     rawAddonId = track.id,
-                    audioQuality = track.audioQuality,
+                    audioQuality = track.audioQuality.ifBlank { track.audioQualitySnake },
                     bitDepth = track.bitDepth,
                     directStreamUrl = track.directStreamUrl,
+                    format = track.format,
+                    sampleRate = track.sampleRate,
                 )
             }
             .mapNotNull { item ->
@@ -1177,7 +1212,7 @@ class LosslessMusicApi @Inject constructor(
         isDownload: Boolean = false,
         noteFailures: Boolean = true,
     ): LosslessAudioStream? {
-        val addonClient = AddonClient(addonBaseUrl, resolutionClient, nativeSecrets = nativeSecrets)
+        val addonClient = createAddonClient(addonBaseUrl)
         val plan = addonSearchPlan(title, artist, expectedAlbum, preferredQuality)
         val queries = plan.queries
         val isAtmosPreferred = plan.isAtmosPreferred
@@ -1187,7 +1222,13 @@ class LosslessMusicApi @Inject constructor(
         var candidatePositions: Map<String, Int> = emptyMap()
         for (query in queries) {
             currentCoroutineContext().ensureActive()
-            val searchResult = addonClient.search(query, qualityParam, isAtmosPreferred)
+            val searchResult = addonClient.search(
+                query,
+                qualityParam,
+                isAtmosPreferred,
+                title = title,
+                artist = artist,
+            )
             val searchError = searchResult.exceptionOrNull()
             if (searchError != null) {
                 val isDefinitive = searchError.message?.contains("HTTP 429") == true ||
@@ -1262,7 +1303,7 @@ class LosslessMusicApi @Inject constructor(
                     }
                 }
                 val streamError = streamResult.exceptionOrNull()
-                if (streamError != null) {
+                if (streamError != null && candidate.directStreamUrl.isNullOrBlank()) {
                     val isDefinitive = streamError.message?.contains("HTTP 429") == true ||
                         isNetworkException(streamError)
                     if (isDefinitive) {
@@ -1274,6 +1315,9 @@ class LosslessMusicApi @Inject constructor(
                     // song to YouTube: try the next entry / tier first.
                     Log.w(TAG, "resolveFromAddon: stream error for track '$trackId' q=$q (${streamError.message}); trying next candidate")
                     continue
+                }
+                if (streamError != null && !candidate.directStreamUrl.isNullOrBlank()) {
+                    Log.i(TAG, "resolveFromAddon: using search-row streamURL after /stream failed for '$trackId'")
                 }
                 val stream = streamResult.getOrNull()
 
@@ -1328,15 +1372,17 @@ class LosslessMusicApi @Inject constructor(
                 }
                 val manifestSampleRate = manifestSampleRateOf(rawUrl)
                 val manifestDepth = manifestBitDepthOf(rawUrl)
-                val streamSampleRate = stream?.sampleRate ?: 0.0
+                val streamSampleRate = stream?.sampleRate ?: candidate.sampleRate ?: 0.0
                 val rawSampleRate = if (streamSampleRate > 1000.0) streamSampleRate else if (streamSampleRate > 0.0) streamSampleRate * 1000.0 else 44100.0
                 val effectiveSampleRate = manifestSampleRate?.toDouble() ?: rawSampleRate
-                val streamCodec = stream?.codec.orEmpty().lowercase()
+                val streamCodec = (stream?.codec?.takeIf { it.isNotBlank() } ?: candidate.format).lowercase()
                 val isLossyCodec = streamCodec.contains("mp4a") || streamCodec.contains("aac") || streamCodec.contains("mp3") || streamCodec.contains("opus")
                 val rawUrlPath = rawUrl.substringBefore('?').lowercase()
                 val manifestCodec = manifestCodecOf(rawUrl)?.lowercase().orEmpty()
                 val explicitLosslessStream = !isLossyCodec && (
                     streamCodec.contains("flac") || manifestCodec.contains("flac") ||
+                        candidate.audioQuality.contains("LOSSLESS", ignoreCase = true) ||
+                        candidate.audioQuality.contains("HI_RES", ignoreCase = true) ||
                         rawUrlPath.endsWith(".flac") || (stream?.bitDepth ?: candidate.bitDepth ?: 0) > 16 ||
                         effectiveSampleRate > 48_000.0
                     )

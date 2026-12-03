@@ -9462,6 +9462,7 @@ internal fun PlayableTrack.toMediaItem(resolved: MusicPlayer.ResolvedStream? = n
                         val d = durationMs ?: resolved?.durationMs
                         if (d != null && d > 0L) putLong("durationMs", d)
                         internalTrackId?.takeIf { it.isNotBlank() }?.let { putString("internalTrackId", it) }
+                        sourceName?.takeIf { it.isNotBlank() }?.let { putString("sourceName", it) }
                         putString("mediaType", mediaType.name)
                         showId?.takeIf { it.isNotBlank() }?.let { putString("showId", it) }
                     }
@@ -9547,6 +9548,7 @@ internal fun MediaItem.toPlayableTrack(): PlayableTrack {
         artworkUrl = mediaMetadata.artworkUri?.toString(),
         videoId = mediaId.takeUnless { it.startsWith("query:") || it.startsWith("local:") },
         internalTrackId = mediaMetadata.extras?.getString("internalTrackId"),
+        sourceName = mediaMetadata.extras?.getString("sourceName"),
         playbackUrl = localUri,
         playbackMimeType = localConfiguration?.mimeType,
         durationMs = dur,

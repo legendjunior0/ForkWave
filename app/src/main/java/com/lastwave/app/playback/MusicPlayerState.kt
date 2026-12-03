@@ -167,6 +167,8 @@ data class PlayableTrack(
     val internalTrackId: String? = null,
     val playbackUrl: String? = null,
     val playbackMimeType: String? = null,
+    /** Display provenance in the quality/audio status pill (e.g. an addon name). */
+    val sourceName: String? = null,
     val durationMs: Long? = null,
     val mediaType: MediaType = MediaType.SONG,
     /** Podcast show id (MPSPPLâ€¦) when this entry is a podcast episode. */

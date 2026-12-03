@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
@@ -27,6 +28,11 @@ data class AddonManifest(
     @SerialName("version") val version: String = "",
     @SerialName("resources") val resources: List<String> = emptyList(),
     @SerialName("root") val root: String = "",
+    // BitChord-compatible addon manifest extensions.
+    @SerialName("settings") val settings: List<AddonSetting> = emptyList(),
+    @SerialName("allowDownloads") val allowDownloads: JsonElement? = null,
+    @SerialName("checkValidLossless") val checkValidLossless: JsonElement? = null,
+    @SerialName("bitchordAuth") val bitchordAuth: JsonElement? = null,
 ) {
     fun declares(resource: String): Boolean =
         resources.any { it.equals(resource, ignoreCase = true) }
@@ -36,6 +42,60 @@ data class AddonManifest(
 
     val displayName: String
         get() = name.ifBlank { id }
+
+    val downloadsAllowed: Boolean
+        get() = allowDownloads.addonBooleanValue() ?: true
+
+    val requiresLosslessOutput: Boolean
+        get() = checkValidLossless.addonBooleanValue() ?: false
+
+    val requiresBitChordAuth: Boolean
+        get() = bitchordAuth.addonBooleanValue() ?: false
+
+    val qualityOptions: List<AddonSettingOption>
+        get() = settings.firstOrNull { it.key == "quality" }?.options.orEmpty()
+            .filter { !it.stringValue.isNullOrBlank() }
+            .distinctBy { it.stringValue }
+}
+
+@Serializable
+data class AddonSetting(
+    @SerialName("key") val key: String = "",
+    @SerialName("default") val default: JsonElement? = null,
+    @SerialName("options") val options: List<AddonSettingOption> = emptyList(),
+) {
+    val defaultValue: String?
+        get() = (default as? JsonPrimitive)?.contentOrNull
+}
+
+@Serializable
+data class AddonSettingOption(
+    @SerialName("value") val value: JsonElement? = null,
+    @SerialName("label") val label: JsonElement? = null,
+) {
+    val stringValue: String?
+        get() = (value as? JsonPrimitive)?.contentOrNull
+
+    val labelText: String?
+        get() = (label as? JsonPrimitive)?.contentOrNull
+}
+
+private fun JsonElement?.addonBooleanValue(): Boolean? {
+    val primitive = this as? JsonPrimitive ?: return null
+    return primitive.booleanOrNull ?: when (primitive.contentOrNull?.lowercase()) {
+        "1", "yes", "on" -> true
+        "0", "no", "off" -> false
+        else -> null
+    }
+}
+
+/** Protocol tags stored with each configured HTTP addon. */
+object AddonProtocol {
+    const val LASTWAVE = "lastwave"
+    const val BITCHORD = "bitchord"
+
+    fun normalize(value: String?): String =
+        if (value.equals(BITCHORD, ignoreCase = true)) BITCHORD else LASTWAVE
 }
 
 @Serializable
