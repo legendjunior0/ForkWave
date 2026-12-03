@@ -453,6 +453,9 @@ internal fun FullPlayer(
             ""
         }
     }
+    // The kinetic renderer is an explicit user-selected lyrics style; it
+    // must not silently overlay the native styles just because synced LRC exists.
+    val selectedKineticLrc = if (lyricsStyle == LyricsStyle.KINETIC) kineticLrc else ""
     var kineticSeed by remember(kineticTrackKey) {
         mutableIntStateOf(kineticTrackKey.hashCode())
     }
@@ -474,7 +477,7 @@ internal fun FullPlayer(
         track.artworkUrl,
         hasLandscapeCanvasVideo,
     ) {
-        val canUseKineticVideo = kineticLrc.isNotBlank() &&
+        val canUseKineticVideo = lyricsStyle == LyricsStyle.KINETIC && kineticLrc.isNotBlank() &&
             track.artworkUrl?.startsWith("file://") != true
         if (!isLandscape || !canUseKineticVideo || hasLandscapeCanvasVideo) {
             if (autoLandscapeVideoKey != null && showSyncedVideo) {
@@ -768,7 +771,7 @@ internal fun FullPlayer(
                 isVideoFullscreen = false
                 syncedVideoVm.setVideoActive(false)
             },
-            kineticLrc = kineticLrc,
+            kineticLrc = selectedKineticLrc,
             kineticLyricsOffsetMs = lyricsOffsetMs,
             kineticSeed = kineticSeed,
             onShuffleKineticStyle = shuffleKineticStyle,
@@ -1148,10 +1151,10 @@ internal fun FullPlayer(
                 // background rather than the centered artwork card. Render the
                 // kinetic layer at the same root level so it sits over that
                 // wide video, while the synced-video player owns its own layer.
-                if (!isTablet && isLandscape && !isVideoActive && kineticLrc.isNotBlank()) {
+                if (!isTablet && isLandscape && !isVideoActive && selectedKineticLrc.isNotBlank()) {
                     KineticLyricsPlayerOverlay(
                         player = player,
-                        lrc = kineticLrc,
+                        lrc = selectedKineticLrc,
                         offsetMs = lyricsOffsetMs,
                         seed = kineticSeed,
                         onShuffle = shuffleKineticStyle,
@@ -1503,7 +1506,7 @@ internal fun FullPlayer(
                                         isVideoActive = isVideoActive,
                                         onCloseVideo = { syncedVideoVm.setVideoActive(false) },
                                         onEnterFullscreen = { isVideoFullscreen = true },
-                                        kineticLrc = kineticLrc,
+                                        kineticLrc = selectedKineticLrc,
                                         kineticLyricsOffsetMs = lyricsOffsetMs,
                                         kineticSeed = kineticSeed,
                                         onShuffleKineticStyle = shuffleKineticStyle,
@@ -1612,7 +1615,7 @@ internal fun FullPlayer(
                                     isVideoActive = isVideoActive,
                                     onCloseVideo = { syncedVideoVm.setVideoActive(false) },
                                     onEnterFullscreen = { isVideoFullscreen = true },
-                                    kineticLrc = kineticLrc,
+                                    kineticLrc = selectedKineticLrc,
                                     kineticLyricsOffsetMs = lyricsOffsetMs,
                                     kineticSeed = kineticSeed,
                                     onShuffleKineticStyle = shuffleKineticStyle,
@@ -1813,7 +1816,7 @@ internal fun FullPlayer(
                                                         musicPlayer = player,
                                                         onCloseVideo = { syncedVideoVm.setVideoActive(false) },
                                                         onEnterFullscreen = { isVideoFullscreen = true },
-                                                        kineticLrc = kineticLrc,
+                                                        kineticLrc = selectedKineticLrc,
                                                         kineticLyricsOffsetMs = lyricsOffsetMs,
                                                         kineticSeed = kineticSeed,
                                                         onShuffleKineticStyle = shuffleKineticStyle,
