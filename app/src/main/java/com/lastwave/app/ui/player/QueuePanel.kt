@@ -598,7 +598,7 @@ internal fun QueuePanel(
                         },
                         content = {
                             LiquidGlassSurface(
-                                glassModifier = Modifier.liquidGlassChrome(
+                                glassModifier = if (isCurrent) Modifier else Modifier.liquidGlassChrome(
                                     itemShape,
                                     LocalLiquidGlass.current,
                                     preset = LiquidGlassPreset.FloatingControls,
