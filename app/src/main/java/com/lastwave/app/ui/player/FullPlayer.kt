@@ -298,6 +298,7 @@ import com.lastwave.app.playback.PlaybackProgressState
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.lastwave.app.data.artwork.ArtworkNormalizer
 import com.lastwave.app.playback.PlayableTrack
+import com.lastwave.app.lyrics.kinetic.buildKineticLrc
 import com.lastwave.app.playback.toGeneratedTrack
 import com.lastwave.app.playback.resolve.MetadataLog
 import com.lastwave.app.ui.common.ArtworkImage
@@ -442,18 +443,78 @@ internal fun FullPlayer(
     // carries the Animated Album Canvas toggle. The ViewModel nulls canvasState
     // asynchronously, so without this a disabled toggle still paints one frame of
     // motion artwork over the cover.
-    val activeCanvas = remember(canvas, canvasFullBleedEnabled, canvasEnabled) {
-        if (!canvasEnabled) {
+    val kineticTrackKey = track.videoId?.takeIf { it.isNotBlank() }
+        ?: "${track.artist}|${track.title}"
+    val kineticLrc = remember(lyricsState) {
+        val success = lyricsState as? LyricsUiState.Success
+        if (success?.isSynced == true && !success.isInstrumental) {
+            buildKineticLrc(success.lines)
+        } else {
+            ""
+        }
+    }
+    var kineticSeed by remember(kineticTrackKey) {
+        mutableIntStateOf(kineticTrackKey.hashCode())
+    }
+    val shuffleKineticStyle = { kineticSeed += 1 }
+    var landscapeVideoAttemptedKey by remember { mutableStateOf<String?>(null) }
+    var autoLandscapeVideoKey by remember { mutableStateOf<String?>(null) }
+
+    // Landscape prefers a native wide Canvas asset. On phones, the synced
+    // music-video resolver is tried first; the wide Canvas/cover remains the
+    // fallback when no matching video exists.
+    LaunchedEffect(
+        isLandscape,
+        kineticTrackKey,
+        kineticLrc,
+        showSyncedVideo,
+        syncedVideoState,
+        canWatchVideo,
+        track.artworkUrl,
+    ) {
+        if (!isLandscape) {
+            if (autoLandscapeVideoKey != null && showSyncedVideo) {
+                syncedVideoVm.setVideoActive(false)
+            }
+            autoLandscapeVideoKey = null
+            landscapeVideoAttemptedKey = null
+            return@LaunchedEffect
+        }
+        if (kineticLrc.isBlank() || track.artworkUrl?.startsWith("file://") == true) {
+            return@LaunchedEffect
+        }
+
+        if (landscapeVideoAttemptedKey != kineticTrackKey) {
+            val wasAutoOpened = autoLandscapeVideoKey != null
+            landscapeVideoAttemptedKey = kineticTrackKey
+            if (showSyncedVideo) {
+                if (wasAutoOpened) autoLandscapeVideoKey = kineticTrackKey
+            } else if (canWatchVideo) {
+                autoLandscapeVideoKey = kineticTrackKey
+                // SyncedCoverVideoPlayer resolves through the existing ViewModel
+                // and owns the Media3 surface; this only activates that path.
+                syncedVideoVm.setVideoActive(true)
+            }
+        }
+
+        if (autoLandscapeVideoKey == kineticTrackKey && syncedVideoState is SyncedVideoUiState.Error) {
+            // A missing/failed landscape source must reveal the native wide
+            // Canvas or artwork, not leave a black video error surface.
+            autoLandscapeVideoKey = null
+            syncedVideoVm.setVideoActive(false)
+        }
+    }
+
+    val activeCanvas = remember(canvas, canvasFullBleedEnabled, canvasEnabled, isLandscape) {
+        if (!canvasEnabled || canvas == null) {
             null
         } else {
-            val tall = canvas?.tallUrl
-            // Full Screen Artwork picks the tall clip in every layout, including
-            // the tablet's two-column pane.
-            if (canvasFullBleedEnabled && canvas != null && !tall.isNullOrBlank()) {
-                canvas.copy(url = tall)
-            } else {
-                canvas
+            val selectedUrl = when {
+                isLandscape -> canvas.wideUrl?.takeIf { it.isNotBlank() } ?: canvas.url
+                canvasFullBleedEnabled -> canvas.tallUrl?.takeIf { it.isNotBlank() } ?: canvas.url
+                else -> canvas.url
             }
+            canvas.copy(url = selectedUrl)
         }
     }
     var canvasAspect by remember(activeCanvas?.url) { mutableFloatStateOf(0f) }
@@ -698,6 +759,10 @@ internal fun FullPlayer(
                 isVideoFullscreen = false
                 syncedVideoVm.setVideoActive(false)
             },
+            kineticLrc = kineticLrc,
+            kineticLyricsOffsetMs = lyricsOffsetMs,
+            kineticSeed = kineticSeed,
+            onShuffleKineticStyle = shuffleKineticStyle,
             modifier = Modifier.fillMaxSize(),
         )
         return
@@ -1414,6 +1479,10 @@ internal fun FullPlayer(
                                         isVideoActive = isVideoActive,
                                         onCloseVideo = { syncedVideoVm.setVideoActive(false) },
                                         onEnterFullscreen = { isVideoFullscreen = true },
+                                        kineticLrc = kineticLrc,
+                                        kineticLyricsOffsetMs = lyricsOffsetMs,
+                                        kineticSeed = kineticSeed,
+                                        onShuffleKineticStyle = shuffleKineticStyle,
                                         fullBleed = canvasFullBleedEnabled,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -1519,6 +1588,10 @@ internal fun FullPlayer(
                                     isVideoActive = isVideoActive,
                                     onCloseVideo = { syncedVideoVm.setVideoActive(false) },
                                     onEnterFullscreen = { isVideoFullscreen = true },
+                                    kineticLrc = kineticLrc,
+                                    kineticLyricsOffsetMs = lyricsOffsetMs,
+                                    kineticSeed = kineticSeed,
+                                    onShuffleKineticStyle = shuffleKineticStyle,
                                     resolvedArtworkUrl = resolvedAmbientUrl,
                                 )
                             } else {
@@ -1716,6 +1789,10 @@ internal fun FullPlayer(
                                                         musicPlayer = player,
                                                         onCloseVideo = { syncedVideoVm.setVideoActive(false) },
                                                         onEnterFullscreen = { isVideoFullscreen = true },
+                                                        kineticLrc = kineticLrc,
+                                                        kineticLyricsOffsetMs = lyricsOffsetMs,
+                                                        kineticSeed = kineticSeed,
+                                                        onShuffleKineticStyle = shuffleKineticStyle,
                                                         modifier = Modifier.fillMaxSize(),
                                                     )
                                                 }
