@@ -600,6 +600,8 @@ fun SyncedCoverVideoPlayer(
                     )
                 }
             }
+        }
+
         if (
             kineticLrc.isNotBlank() &&
             LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE &&
@@ -611,8 +613,6 @@ fun SyncedCoverVideoPlayer(
                 seed = kineticSeed,
                 modifier = Modifier.fillMaxSize(),
             )
-        }
-
         }
 
         // Animated double-tap seek side bubbles
@@ -1131,6 +1131,8 @@ fun FullscreenLandscapeVideoStage(
                     )
                 }
             }
+        }
+
         if (kineticLrc.isNotBlank() && uiState is SyncedVideoUiState.Ready) {
             KineticLyricsStage(
                 lrc = kineticLrc,
@@ -1138,8 +1140,6 @@ fun FullscreenLandscapeVideoStage(
                 seed = kineticSeed,
                 modifier = Modifier.fillMaxSize(),
             )
-        }
-
         }
 
         // Animated double-tap seek side bubbles
