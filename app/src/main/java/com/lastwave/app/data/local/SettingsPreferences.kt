@@ -353,6 +353,8 @@ data class MiscSettings(
     val pinnedHomeSections: Set<String> = emptySet(),
     /** When true, Animated Album Canvas motion video loops are displayed. */
     val canvasEnabled: Boolean = true,
+    /** Track keys whose Spotify Canvas video is hidden while the global Canvas setting remains enabled. */
+    val canvasDisabledTrackKeys: Set<String> = emptySet(),
     /** When true, portrait motion artwork is displayed edge-to-edge behind player controls. */
     val canvasFullBleed: Boolean = true,
     /** When true, canvas video loops melt into ambient background gradients with a bottom fade. */
@@ -600,6 +602,7 @@ class SettingsPreferences @Inject constructor(
         val HTTP_ADDONS_JSON = stringPreferencesKey("lw_http_addons_json")
         val JIOSAAVN_ENABLED = booleanPreferencesKey("lw_jiosaavn_enabled")
         val CANVAS_ENABLED = booleanPreferencesKey("lw_canvas_enabled")
+        val CANVAS_DISABLED_TRACK_KEYS = stringSetPreferencesKey("lw_canvas_disabled_track_keys")
         val CANVAS_FULL_BLEED = booleanPreferencesKey("lw_canvas_full_bleed")
         val CANVAS_GRADIENT_BLUR_ENABLED = booleanPreferencesKey("lw_canvas_gradient_blur_enabled")
         val CANVAS_OVER_CELLULAR = booleanPreferencesKey("lw_canvas_over_cellular")
@@ -738,6 +741,7 @@ class SettingsPreferences @Inject constructor(
                 httpAddons = resolvedAddons,
                 jioSaavnEnabled = p.readSafely(Keys.JIOSAAVN_ENABLED) ?: true,
                 canvasEnabled = p.readSafely(Keys.CANVAS_ENABLED) ?: true,
+                canvasDisabledTrackKeys = p.readSafely(Keys.CANVAS_DISABLED_TRACK_KEYS) ?: emptySet(),
                 canvasFullBleed = p.readSafely(Keys.CANVAS_FULL_BLEED) ?: true,
                 canvasGradientBlurEnabled = p.readSafely(Keys.CANVAS_GRADIENT_BLUR_ENABLED) ?: false,
                 canvasOverCellular = p.readSafely(Keys.CANVAS_OVER_CELLULAR) ?: true,
@@ -1456,6 +1460,14 @@ class SettingsPreferences @Inject constructor(
 
     suspend fun setCanvasEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.CANVAS_ENABLED] = enabled }
+    }
+
+    suspend fun setCanvasDisabledForTrack(trackKey: String, disabled: Boolean) {
+        if (trackKey.isBlank()) return
+        dataStore.edit { prefs ->
+            val current = prefs.readSafely(Keys.CANVAS_DISABLED_TRACK_KEYS) ?: emptySet()
+            prefs[Keys.CANVAS_DISABLED_TRACK_KEYS] = if (disabled) current + trackKey else current - trackKey
+        }
     }
 
     suspend fun setCanvasFullBleed(enabled: Boolean) {
