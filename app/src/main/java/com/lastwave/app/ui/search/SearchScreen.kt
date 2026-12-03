@@ -528,22 +528,12 @@ fun SearchScreen(
                                         SearchTab.PLAYLISTS to R.string.search_tab_playlists,
                                         SearchTab.USERS to R.string.search_tab_users,
                                     ).forEach { (tab, labelRes) ->
-                                        AssistChip(
+                                        SearchBrowseChip(
+                                            label = stringResource(labelRes),
                                             onClick = {
                                                 focusManager.clearFocus()
                                                 viewModel.setTab(tab)
                                             },
-                                            label = {
-                                                Text(
-                                                    stringResource(labelRes),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                )
-                                            },
-                                            colors = AssistChipDefaults.assistChipColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                labelColor = MaterialTheme.colorScheme.onSurface,
-                                            ),
-                                            shape = RoundedCornerShape(12.dp),
                                         )
                                     }
                                 }
@@ -580,17 +570,12 @@ fun SearchScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     EXPLORE_GENRES.forEach { genre ->
-                                        AssistChip(
+                                        SearchBrowseChip(
+                                            label = genre,
                                             onClick = {
                                                 focusManager.clearFocus()
                                                 viewModel.executeSearch(genre)
                                             },
-                                            label = { Text(genre, style = MaterialTheme.typography.labelLarge) },
-                                            colors = AssistChipDefaults.assistChipColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                labelColor = MaterialTheme.colorScheme.onSurface,
-                                            ),
-                                            shape = RoundedCornerShape(12.dp),
                                         )
                                     }
                                 }
@@ -1145,6 +1130,22 @@ private fun SearchResultRow(
             com.lastwave.app.ui.common.OverflowMenuButton(onClick = onMenu)
         }
     }
+}
+
+@Composable
+private fun SearchBrowseChip(
+    label: String,
+    onClick: () -> Unit,
+) {
+    AssistChip(
+        onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        shape = RoundedCornerShape(12.dp),
+    )
 }
 
 @Composable
