@@ -323,6 +323,8 @@ internal fun PlayerLyricsActions(
     onProbeLyricsProviders: (() -> Unit)?,
     onSelectLyricsProvider: ((LyricsProvider) -> Unit)?,
     onTryAnotherLyricsSource: (() -> Unit)?,
+    spotifyCanvasEnabledForTrack: Boolean = true,
+    onToggleSpotifyCanvasForTrack: (Boolean) -> Unit = {},
 ) {
     var showOptions by remember { mutableStateOf(false) }
     var showSource by rememberSaveable { mutableStateOf(false) }
@@ -350,6 +352,8 @@ internal fun PlayerLyricsActions(
             onLyricsFontScalePreview = { ui.fontScale = it },
             displayMode = ui.displayMode,
             translationAvailable = ui.lines != null,
+            spotifyCanvasEnabledForTrack = spotifyCanvasEnabledForTrack,
+            onToggleSpotifyCanvasForTrack = onToggleSpotifyCanvasForTrack,
             onToggleTranslation = { ui.toggle(LyricsDisplayMode.Translated) },
             onToggleRomanization = { ui.toggle(LyricsDisplayMode.Romanized) },
             lyricsOffsetMs = lyricsOffsetMs,
