@@ -1869,6 +1869,7 @@ internal fun FullPlayer(
                                                 lrc = kineticLrc,
                                                 offsetMs = lyricsOffsetMs,
                                                 seed = kineticSeed,
+                                                onShuffle = shuffleKineticStyle,
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                         }
