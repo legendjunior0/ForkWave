@@ -268,7 +268,7 @@ class SearchRepository @Inject constructor(
                 )
             }
         }.take(100)
-        addonSearchStatus = "Addon search: $connected/${all.size} endpoints responded · $totalHits tracks\n" + details.joinToString("  |  ")
+        addonSearchStatus = "Addon search: $connected/${all.size} endpoints responded · $totalHits tracks\n" + details.joinToString("  |  ") + "\nPlayback: search confirms endpoint response only; /stream is tested on tap, so a result is not marked playable until its stream resolves."
         return mapped
     }
 
