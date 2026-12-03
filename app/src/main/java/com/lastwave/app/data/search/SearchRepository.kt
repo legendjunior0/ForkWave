@@ -199,7 +199,9 @@ class SearchRepository @Inject constructor(
     private suspend fun searchAddonCatalog(query: String): List<SearchResultItem> {
         if (query.isBlank()) return emptyList()
         val prefs = settingsPreferences.settings.first()
-        val configs = prefs.httpAddons.filter { it.enabled }
+        // Keep addon catalogues searchable even when an addon is disabled for playback.
+        // The Modules search tab is discovery/indexing, not the playback enable switch.
+        val configs = prefs.httpAddons
         val all = configs.toMutableList()
         if (prefs.addonEnabled && prefs.addonUrl.isNotBlank() &&
             all.none { AddonClient.normalizeBase(it.url) == AddonClient.normalizeBase(prefs.addonUrl) }
