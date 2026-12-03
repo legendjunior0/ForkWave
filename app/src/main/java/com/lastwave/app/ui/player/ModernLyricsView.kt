@@ -197,6 +197,10 @@ fun ModernLyricsPanel(
     resolvedArtworkUrl: String? = null,
 ) {
     val track = state.current ?: return
+    val fontWarmContext = LocalContext.current
+    val showLyricsToast: (String) -> Unit = { message ->
+        android.widget.Toast.makeText(fontWarmContext, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
     val selectedLyricsFontFamily = rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
 
     var showShareDialog by rememberSaveable { mutableStateOf(false) }
@@ -235,14 +239,6 @@ fun ModernLyricsPanel(
     // the shown mode, the loading flags and one shared reveal that grows all
     // sub-lines in and out together with the list.
     val translationContext = LocalContext.current
-    // Shared feedback helper used by asynchronous translation/romanization jobs.
-    val showLyricsToast: (String) -> Unit = { message ->
-        android.widget.Toast.makeText(
-            translationContext.applicationContext,
-            message,
-            android.widget.Toast.LENGTH_SHORT,
-        ).show()
-    }
     val translationScope = rememberCoroutineScope()
     val translationTrackKey = state.current?.let { track ->
         track.videoId ?: "${track.artist}|${track.title}"
