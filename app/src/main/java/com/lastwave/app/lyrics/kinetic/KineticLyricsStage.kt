@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.absoluteValue
 
@@ -102,7 +103,7 @@ fun KineticLyricsStage(
                             scaleX = when (motion) { 0 -> 0.72f + progress * 0.28f; 2 -> 1.35f - progress * 0.35f; else -> 1f }
                             scaleY = scaleX
                             translationY = if (motion == 1) entry * 110f else 0f
-                            translationX = if (motion == 3) entry * 90f * if (styleKey % 2 == 0) 1 else -1 else 0f
+                            translationX = if (motion == 3) entry * 90f * (if (styleKey % 2 == 0) 1 else -1) else 0f
                             rotationZ = if (motion == 4) entry * 2.5f else 0f
                         },
                     color = if (huge) Color(0xFF031010) else Color(0xFF55D5C7),
