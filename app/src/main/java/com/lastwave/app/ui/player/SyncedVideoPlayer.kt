@@ -605,7 +605,7 @@ fun SyncedCoverVideoPlayer(
         if (
             kineticLrc.isNotBlank() &&
             LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE &&
-            uiState is SyncedVideoUiState.Ready
+            uiState !is SyncedVideoUiState.Error
         ) {
             KineticLyricsStage(
                 lrc = kineticLrc,
@@ -1133,7 +1133,7 @@ fun FullscreenLandscapeVideoStage(
             }
         }
 
-        if (kineticLrc.isNotBlank() && uiState is SyncedVideoUiState.Ready) {
+        if (kineticLrc.isNotBlank() && uiState !is SyncedVideoUiState.Error) {
             KineticLyricsStage(
                 lrc = kineticLrc,
                 positionMs = (progressState.positionMs + kineticLyricsOffsetMs).coerceAtLeast(0L),
