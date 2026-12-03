@@ -67,10 +67,12 @@ object KineticConfig {
     const val washInk = 0.72f
 }
 
-val CondensedHeavy: FontFamily =
+val CondensedHeavy: FontFamily by lazy(LazyThreadSafetyMode.NONE) {
     FontFamily(Typeface.create("sans-serif-condensed", Typeface.BOLD))
-val CondensedLight: FontFamily =
+}
+val CondensedLight: FontFamily by lazy(LazyThreadSafetyMode.NONE) {
     FontFamily(Typeface.create("sans-serif-condensed-light", Typeface.NORMAL))
+}
 
 data class LyricLineCue(val timeMs: Long, val text: String)
 data class Cue(val text: String, val startMs: Long, val endMs: Long, val lineEnd: Boolean)
