@@ -60,17 +60,6 @@ jobs:
       - name: Grant Gradle execute permission
         run: chmod +x gradlew
 
-      - name: Validate release signing secrets
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "${SIGNING_KEY:-}" || { echo "::error::Set the SIGNING_KEY repository secret to the base64 release keystore."; exit 1; }
-          test -n "${RELEASE_STORE_PASSWORD:-}" || { echo "::error::Set RELEASE_STORE_PASSWORD (or KEY_STORE_PASSWORD) as a repository secret."; exit 1; }
-          echo "::add-mask::$SIGNING_KEY"
-          echo "::add-mask::$RELEASE_STORE_PASSWORD"
-          printf '%s' "$SIGNING_KEY" | tr -d '\r\n' | base64 --decode >/dev/null
-          echo "Release signing secrets are present and the keystore is valid base64."
-
       - name: Verify download, playback and scrobbler regressions
         if: ${{ !inputs.build_only && github.ref_name != 'feature/android-tv' && github.head_ref != 'feature/android-tv' && !startsWith(github.ref_name, 'feature/wear-os') && !startsWith(github.head_ref, 'feature/wear-os') }}
         run: >-
@@ -111,6 +100,17 @@ jobs:
             app/build/test-results/testDebugUnitTest/
             app/build/automix-renders/
           if-no-files-found: ignore
+
+      - name: Validate release signing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${SIGNING_KEY:-}" || { echo "::error::Set the SIGNING_KEY repository secret to the base64 release keystore."; exit 1; }
+          test -n "${RELEASE_STORE_PASSWORD:-}" || { echo "::error::Set RELEASE_STORE_PASSWORD (or KEY_STORE_PASSWORD) as a repository secret."; exit 1; }
+          echo "::add-mask::$SIGNING_KEY"
+          echo "::add-mask::$RELEASE_STORE_PASSWORD"
+          printf '%s' "$SIGNING_KEY" | tr -d '\r\n' | base64 --decode >/dev/null
+          echo "Release signing secrets are present and the keystore is valid base64."
 
       - name: Build Release APK
         env:
