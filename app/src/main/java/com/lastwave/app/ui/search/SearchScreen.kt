@@ -1133,30 +1133,30 @@ private fun SearchSourceFilterPills(
         SearchSource.MODULES to "Modules",
     )
     val colors = FilledTonalToggleButtonDefaults.filledTonalToggleButtonColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-        checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        checkedContainerColor = MaterialTheme.colorScheme.primary,
+        checkedContentColor = MaterialTheme.colorScheme.onPrimary,
     )
     Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEachIndexed { index, (source, label) ->
             val selected = selectedSource == source
-            val shapes = when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
+            val shapes = RoundedCornerShape(50)
             FilledTonalToggleButton(
                 checked = selected,
                 onCheckedChange = { onSourceSelected(source) },
                 shapes = shapes,
                 colors = colors,
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                modifier = Modifier.height(36.dp),
+                modifier = Modifier.weight(1f).height(36.dp),
             ) {
                 Text(
                     label,
