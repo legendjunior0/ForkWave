@@ -98,3 +98,8 @@ plan.md
 
 .agents/
 builds/
+
+# Local release-signing material; provide these through CI secrets instead.
+/signing/
+*.jks
+*.keystore
