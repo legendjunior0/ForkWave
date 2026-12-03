@@ -991,8 +991,10 @@ internal fun LyricSubLine(
             if (isActive) 0.82f else 0.45f
         }
         val baseStyle = style.copy(
-            fontFamily = themeSpec?.romanizedFontFamily
-                ?: com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+            fontFamily = lyricsFontFamilyForText(
+                text,
+                themeSpec?.romanizedFontFamily ?: com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
+            ) ?: (themeSpec?.romanizedFontFamily ?: com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true)),
             fontStyle = themeSpec?.romanizedFontStyle ?: FontStyle.Italic,
         )
         val resolvedStyle = when {
