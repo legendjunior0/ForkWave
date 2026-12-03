@@ -282,9 +282,11 @@ fun SearchScreen(
                                 ) {
                                     if (state.query.isEmpty()) {
                                         Text(
-                                            text = when (state.tab) {
-                                                SearchTab.USERS -> stringResource(R.string.search_hint_users)
-                                                SearchTab.LOCAL -> stringResource(R.string.search_hint_local)
+                                            text = when {
+                                                state.source == SearchSource.MODULES -> "Search enabled streaming addons…"
+                                                state.source == SearchSource.LOCAL -> stringResource(R.string.search_hint_local)
+                                                state.tab == SearchTab.USERS -> stringResource(R.string.search_hint_users)
+                                                state.tab == SearchTab.LOCAL -> stringResource(R.string.search_hint_local)
                                                 else -> stringResource(R.string.search_hint_yt)
                                             },
                                             style = MaterialTheme.typography.bodyMedium,
