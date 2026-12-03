@@ -277,7 +277,8 @@ class SearchViewModel @Inject constructor(
                 it.copy(
                     status = if (results.isEmpty()) SearchStatus.EMPTY else SearchStatus.RESULTS,
                     results = results,
-                    songSuggestions = if (tab == SearchTab.TRACKS) results.take(5) else emptyList(),
+                    statusMessage = if (source == SearchSource.MODULES) repository.addonSearchStatus() else null,
+                    songSuggestions = if (tab == SearchTab.TRACKS && source == SearchSource.TRACKS) results.take(5) else emptyList(),
                 )
             }
             if (tab == SearchTab.TRACKS && source == SearchSource.TRACKS) {
