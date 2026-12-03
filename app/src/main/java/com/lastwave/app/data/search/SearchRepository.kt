@@ -200,6 +200,7 @@ class SearchRepository @Inject constructor(
             all.none { AddonClient.normalizeBase(it.url) == AddonClient.normalizeBase(prefs.addonUrl) }
         ) {
             all += com.lastwave.app.data.local.HttpAddonConfig(
+                id = "legacy-addon",
                 url = prefs.addonUrl,
                 name = prefs.addonName ?: "Legacy addon",
                 enabled = true,
