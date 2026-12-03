@@ -17,6 +17,10 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.consume
+import coil.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -677,7 +681,108 @@ fun MainShell(
                     }
                 }
 
-                // 2. Jam
+                // 2. Switch YouTube account/channel — reuses the Settings channel picker.
+                val accountSwipe = remember { Animatable(0f) }
+                var accountCardWidth by remember { mutableIntStateOf(1) }
+                Surface(
+                    onClick = {
+                        mainShellViewModel.loadQuickYtChannels()
+                        showQuickYtChannelSheet = true
+                        showAccountMenu = false
+                    },
+                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.MIDDLE),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { accountCardWidth = it.width.coerceAtLeast(1) }
+                        .graphicsLayer { translationX = accountSwipe.value }
+                        .pointerInput(accountCardWidth) {
+                            detectHorizontalDragGestures(
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    launch {
+                                        accountSwipe.snapTo(
+                                            (accountSwipe.value + dragAmount).coerceIn(
+                                                -accountCardWidth.toFloat(),
+                                                accountCardWidth.toFloat(),
+                                            )
+                                        )
+                                    }
+                                },
+                                onDragEnd = {
+                                    val distance = accountSwipe.value
+                                    // Require a deliberate, notification-style full swipe;
+                                    // a short horizontal touch still behaves as a tap.
+                                    if (kotlin.math.abs(distance) >= accountCardWidth * 0.72f) {
+                                        mainShellViewModel.cycleYouTubeAccount(if (distance < 0f) 1 else -1)
+                                        launch {
+                                            accountSwipe.animateTo(
+                                                if (distance < 0f) -accountCardWidth.toFloat() else accountCardWidth.toFloat(),
+                                                animationSpec = tween(120),
+                                            )
+                                            accountSwipe.snapTo(0f)
+                                        }
+                                    } else {
+                                        launch { accountSwipe.animateTo(0f, animationSpec = spring()) }
+                                    }
+                                },
+                                onDragCancel = {
+                                    launch { accountSwipe.animateTo(0f, animationSpec = spring()) }
+                                },
+                            )
+                        },
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (ytConnection.photoUrl.isNotBlank() && ytConnection.isConnected) {
+                                AsyncImage(
+                                    model = ytConnection.photoUrl,
+                                    contentDescription = "Active YouTube account profile",
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Group, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Switch account", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                if (ytConnection.isConnected) "Swipe fully to change • tap to choose" else "Choose another YouTube Music channel",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, contentDescription = "Swipe to switch account", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    }
+                }
+
+                // 3. Recommendation provider — the same source selector used in Settings.
+                Surface(
+                    onClick = {
+                        showRecommendationSourceDialog = true
+                        showAccountMenu = false
+                    },
+                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.MIDDLE),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Recommendations", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("Switch recommendation source", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                // 4. Jam
                 Surface(
                     onClick = {
                         showAccountMenu = false
