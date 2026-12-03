@@ -1,4 +1,4 @@
-name: Build LastWave APK
+name: Build ForkWave Test APK
 
 on:
   push:
@@ -36,8 +36,7 @@ on:
 
 jobs:
   build:
-    if: ${{ github.event_name != 'workflow_dispatch' || (!inputs.tv_smoke_only && !inputs.wear_only) }}
-    name: Build Release APK
+    name: Build ForkWave test APK
     runs-on: ubuntu-latest
     env:
       SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
@@ -60,8 +59,37 @@ jobs:
       - name: Grant Gradle execute permission
         run: chmod +x gradlew
 
-      - name: Verify download, playback and scrobbler regressions
-        if: ${{ !inputs.build_only && github.ref_name != 'feature/android-tv' && github.head_ref != 'feature/android-tv' && !startsWith(github.ref_name, 'feature/wear-os') && !startsWith(github.head_ref, 'feature/wear-os') }}
+      # This is the installable test build. It uses applicationId
+      # legendjunior.forkwave and the runner's Android debug signing config.
+      # It does not depend on the private release keystore.
+      - name: Build installable test APK
+        run: ./gradlew :app:assembleDebug --no-configuration-cache --stacktrace
+
+      - name: Stage test APK and checksum
+        id: prep_debug_apk
+        run: |
+          set -euo pipefail
+          mkdir -p final_debug
+          VERSION=$(grep 'versionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          cp app/build/outputs/apk/debug/app-debug.apk "final_debug/ForkWave-v${VERSION}-test-debug.apk"
+          (cd final_debug && sha256sum *.apk > SHA256SUMS.txt)
+          ls -lh final_debug/
+          SDKROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=$(find "$SDKROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | sort -V | tail -n1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --print-certs "final_debug/ForkWave-v${VERSION}-test-debug.apk" >/dev/null
+
+      - name: Upload installable test APK
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ForkWave-v${{ steps.prep_debug_apk.outputs.version }}-test-debug
+          path: final_debug/*
+          if-no-files-found: warn
+
+      - name: Verify download, playback, lyrics and scrobbler regressions
         run: >-
           ./gradlew :app:testDebugUnitTest
           --tests 'com.lastwave.app.data.download.YouTubeDownloadResolverTest'
@@ -94,72 +122,68 @@ jobs:
         if: failure() && github.ref_name != 'feature/android-tv' && github.head_ref != 'feature/android-tv' && !startsWith(github.ref_name, 'feature/wear-os') && !startsWith(github.head_ref, 'feature/wear-os')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Download-regression-test-results
+          name: ForkWave-regression-test-results
           path: |
             app/build/reports/tests/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
             app/build/automix-renders/
           if-no-files-found: ignore
 
-      - name: Validate release signing secrets
+      # A missing release key must not block a usable test APK.
+      # Release publishing is enabled only when private credentials are supplied.
+      - name: Check optional release signing credentials
+        id: release_signing
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${SIGNING_KEY:-}" || { echo "::error::Set the SIGNING_KEY repository secret to the base64 release keystore."; exit 1; }
-          test -n "${RELEASE_STORE_PASSWORD:-}" || { echo "::error::Set RELEASE_STORE_PASSWORD (or KEY_STORE_PASSWORD) as a repository secret."; exit 1; }
+          if [[ -z "${SIGNING_KEY:-}" || -z "${RELEASE_STORE_PASSWORD:-}" ]]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release APK skipped: configure SIGNING_KEY and RELEASE_STORE_PASSWORD secrets. The installable test APK has already been built."
+            exit 0
+          fi
           echo "::add-mask::$SIGNING_KEY"
           echo "::add-mask::$RELEASE_STORE_PASSWORD"
           printf '%s' "$SIGNING_KEY" | tr -d '\r\n' | base64 --decode >/dev/null
-          echo "Release signing secrets are present and the keystore is valid base64."
+          echo "available=true" >> "$GITHUB_OUTPUT"
 
-      - name: Build Release APK
-        env:
-          ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
-          LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
-          LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.ALIAS || secrets.RELEASE_KEY_ALIAS || 'release_key' }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --stacktrace
+      - name: Build signed release APK
+        if: steps.release_signing.outputs.available == 'true'
+        run: ./gradlew assembleRelease --no-configuration-cache --stacktrace
 
-      - name: Stage Final APK
-        id: prep_apk
+      - name: Stage signed release APK
+        if: steps.release_signing.outputs.available == 'true'
+        id: prep_release_apk
         run: |
-          mkdir -p final_apk
+          set -euo pipefail
+          mkdir -p final_release
           VERSION=$(grep 'versionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
-          if [ -z "$VERSION" ]; then
-            VERSION="5.0.0"
-          fi
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
-          echo "Building APK for LastWave v$VERSION"
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           if [ -f "app/build/outputs/apk/release/app-release-signed.apk" ]; then
-            cp app/build/outputs/apk/release/app-release-signed.apk final_apk/LastWave-v${VERSION}-release.apk
+            cp app/build/outputs/apk/release/app-release-signed.apk "final_release/ForkWave-v${VERSION}-release.apk"
           else
-            cp app/build/outputs/apk/release/app-release.apk final_apk/LastWave-v${VERSION}-release.apk
+            cp app/build/outputs/apk/release/app-release.apk "final_release/ForkWave-v${VERSION}-release.apk"
           fi
-          ls -lh final_apk/
+          (cd final_release && sha256sum *.apk > SHA256SUMS.txt)
 
-      - name: Verify APK signature
+      - name: Verify signed release APK
+        if: steps.release_signing.outputs.available == 'true'
         run: |
+          set -euo pipefail
           SDKROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          APKSIGNER=$(find "$SDKROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | head -n1)
-          if [ -z "$APKSIGNER" ]; then
-            echo "::warning::apksigner not found under $SDKROOT, skipping signature verification"
-          else
-            for apk in final_apk/*.apk; do
-              echo "Verifying $apk ..."
-              "$APKSIGNER" verify --print-certs "$apk" > /dev/null || { echo "::error::APK failed signature verification: $apk"; exit 1; }
-            done
-            echo "All APK signatures valid."
-          fi
+          APKSIGNER=$(find "$SDKROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | sort -V | tail -n1)
+          test -n "$APKSIGNER"
+          for apk in final_release/*.apk; do
+            "$APKSIGNER" verify --print-certs "$apk" >/dev/null
+          done
+          cat final_release/SHA256SUMS.txt
 
-      - name: Upload Release APK
+      - name: Upload signed release APK
+        if: steps.release_signing.outputs.available == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: LastWave-v${{ steps.prep_apk.outputs.version }}-APK
-          path: final_apk/*.apk
+          name: ForkWave-v${{ steps.prep_release_apk.outputs.version }}-release
+          path: final_release/*
           if-no-files-found: error
 
 
