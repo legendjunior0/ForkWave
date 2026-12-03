@@ -355,11 +355,6 @@ fun SearchScreen(
                     modifier = Modifier.padding(bottom = 6.dp),
                 )
 
-                // Existing media/category filters retain their native ForkWave styling.
-                SearchFilterPills(
-                    selectedTab = state.tab,
-                    onTabSelected = viewModel::setTab,
-                )
                 if (state.statusMessage != null) {
                     Text(
                         text = state.statusMessage.orEmpty(),
@@ -505,6 +500,53 @@ fun SearchScreen(
                             }
                             item(key = "history_spacer") {
                                 Spacer(Modifier.height(16.dp))
+                            }
+                        }
+
+                        item(key = "browse_section") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    "Browse",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 12.dp),
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    listOf(
+                                        SearchTab.PODCASTS to R.string.search_tab_podcasts,
+                                        SearchTab.ARTISTS to R.string.search_tab_artists,
+                                        SearchTab.ALBUMS to R.string.search_tab_albums,
+                                        SearchTab.PLAYLISTS to R.string.search_tab_playlists,
+                                        SearchTab.USERS to R.string.search_tab_users,
+                                    ).forEach { (tab, labelRes) ->
+                                        AssistChip(
+                                            onClick = {
+                                                focusManager.clearFocus()
+                                                viewModel.setTab(tab)
+                                            },
+                                            label = {
+                                                Text(
+                                                    stringResource(labelRes),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                )
+                                            },
+                                            colors = AssistChipDefaults.assistChipColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                            ),
+                                            shape = RoundedCornerShape(12.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -1158,99 +1200,3 @@ private fun SearchSourceFilterPills(
     }
 }
 
-@Composable
-private fun SearchFilterPills(
-    selectedTab: SearchTab,
-    onTabSelected: (SearchTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var browseExpanded by remember { mutableStateOf(false) }
-    val directTabs = listOf(
-        SearchTab.TRACKS to R.string.search_tab_tracks,
-        SearchTab.LOCAL to R.string.search_tab_local,
-    )
-    val browseTabs = listOf(
-        SearchTab.PODCASTS to R.string.search_tab_podcasts,
-        SearchTab.ARTISTS to R.string.search_tab_artists,
-        SearchTab.ALBUMS to R.string.search_tab_albums,
-        SearchTab.PLAYLISTS to R.string.search_tab_playlists,
-        SearchTab.USERS to R.string.search_tab_users,
-    )
-    val colors = FilledTonalToggleButtonDefaults.filledTonalToggleButtonColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-        checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    )
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        directTabs.forEach { (tab, labelRes) ->
-            val selected = selectedTab == tab
-            FilledTonalToggleButton(
-                checked = selected,
-                onCheckedChange = { onTabSelected(tab) },
-                colors = colors,
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f).height(36.dp),
-            ) {
-                Text(
-                    text = stringResource(labelRes),
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                )
-            }
-        }
-        Box(modifier = Modifier.weight(1f)) {
-            val browseSelected = selectedTab in browseTabs.map { it.first }
-            FilledTonalToggleButton(
-                checked = browseSelected,
-                onCheckedChange = { browseExpanded = true },
-                colors = colors,
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                modifier = Modifier.fillMaxWidth().height(36.dp),
-            ) {
-                Icon(Icons.Rounded.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "Browse",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (browseSelected) FontWeight.Bold else FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                )
-            }
-            androidx.compose.material3.DropdownMenu(
-                expanded = browseExpanded,
-                onDismissRequest = { browseExpanded = false },
-            ) {
-                browseTabs.forEach { (tab, labelRes) ->
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(labelRes)) },
-                        onClick = {
-                            browseExpanded = false
-                            onTabSelected(tab)
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = when (tab) {
-                                    SearchTab.PODCASTS -> Icons.Rounded.Mic
-                                    SearchTab.ARTISTS -> Icons.Rounded.Person
-                                    SearchTab.ALBUMS -> Icons.Rounded.Album
-                                    SearchTab.PLAYLISTS -> Icons.AutoMirrored.Rounded.QueueMusic
-                                    SearchTab.USERS -> Icons.Rounded.Person
-                                    else -> Icons.Rounded.Explore
-                                },
-                                contentDescription = null,
-                            )
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
