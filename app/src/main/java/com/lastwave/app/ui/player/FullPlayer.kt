@@ -472,28 +472,34 @@ internal fun FullPlayer(
         canWatchVideo,
         track.artworkUrl,
     ) {
-        if (!isLandscape) {
+        val canUseKineticVideo = kineticLrc.isNotBlank() &&
+            track.artworkUrl?.startsWith("file://") != true
+        if (!isLandscape || !canUseKineticVideo) {
             if (autoLandscapeVideoKey != null && showSyncedVideo) {
                 syncedVideoVm.setVideoActive(false)
             }
             autoLandscapeVideoKey = null
-            landscapeVideoAttemptedKey = null
-            return@LaunchedEffect
-        }
-        if (kineticLrc.isBlank() || track.artworkUrl?.startsWith("file://") == true) {
+            if (!isLandscape || !canUseKineticVideo) {
+                landscapeVideoAttemptedKey = null
+            }
             return@LaunchedEffect
         }
 
         if (landscapeVideoAttemptedKey != kineticTrackKey) {
             val wasAutoOpened = autoLandscapeVideoKey != null
             landscapeVideoAttemptedKey = kineticTrackKey
-            if (showSyncedVideo) {
-                if (wasAutoOpened) autoLandscapeVideoKey = kineticTrackKey
-            } else if (canWatchVideo) {
-                autoLandscapeVideoKey = kineticTrackKey
-                // SyncedCoverVideoPlayer resolves through the existing ViewModel
-                // and owns the Media3 surface; this only activates that path.
-                syncedVideoVm.setVideoActive(true)
+            when {
+                showSyncedVideo && wasAutoOpened -> {
+                    // Keep an automatically selected landscape video across
+                    // track changes; the ViewModel's open flag prevents its
+                    // normal track-change reset from closing the surface.
+                    autoLandscapeVideoKey = kineticTrackKey
+                    syncedVideoVm.setVideoActive(true)
+                }
+                !showSyncedVideo && canWatchVideo -> {
+                    autoLandscapeVideoKey = kineticTrackKey
+                    syncedVideoVm.setVideoActive(true)
+                }
             }
         }
 
