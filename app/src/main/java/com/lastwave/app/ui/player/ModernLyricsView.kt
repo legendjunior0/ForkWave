@@ -195,10 +195,10 @@ fun ModernLyricsPanel(
     resolvedArtworkUrl: String? = null,
 ) {
     val track = state.current ?: return
-    val showLyricsToast: (String) -> Unit = { message ->
-        android.widget.Toast.makeText(translationContext, message, android.widget.Toast.LENGTH_SHORT).show()
-    }
     val fontWarmContext = LocalContext.current
+    val showLyricsToast: (String) -> Unit = { message ->
+        android.widget.Toast.makeText(fontWarmContext, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
     LaunchedEffect(track) {
         withContext(Dispatchers.IO) { prewarmLyricsFonts(fontWarmContext) }
     }
