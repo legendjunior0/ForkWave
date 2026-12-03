@@ -176,10 +176,10 @@ internal fun KaraokeVocal(
     themeSpec: LyricsThemeSpec? = null,
     waveSettleUntilMs: Long? = null,
 ) {
-    // The bundled lyric font has no Hindi/CJK/Arabic glyphs, so those fall back to a
-    // thin regular-weight system face; the system family honours the requested bold weight.
+    // Pick the script's bundled face per vocal row; retain imported and legacy typefaces.
     val style = remember(style, vocal.text, themeSpec) {
-        if (themeSpec?.fontFamily == null && vocal.text.hasNonLatinScript()) style.copy(fontFamily = FontFamily.Default) else style
+        val baseFamily = themeSpec?.fontFamily ?: style.fontFamily
+        style.copy(fontFamily = lyricsFontFamilyForText(vocal.text, baseFamily) ?: baseFamily)
     }
     val direction = if (vocal.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
@@ -200,7 +200,8 @@ internal fun KaraokeVocal(
             val drawStyle = remember(style, lit, enableLineGlow, themeSpec) {
                 var s = if (themeSpec != null) {
                     style.copy(
-                        fontFamily = themeSpec.fontFamily ?: style.fontFamily,
+                        fontFamily = lyricsFontFamilyForText(vocal.text, themeSpec.fontFamily ?: style.fontFamily)
+                            ?: (themeSpec.fontFamily ?: style.fontFamily),
                         fontWeight = if (lit) themeSpec.activeFontWeight else themeSpec.inactiveFontWeight,
                     )
                 } else style
@@ -279,7 +280,8 @@ internal fun KaraokeFillText(
     }
     val enableLineGlow = glow && (themeSpec == null || themeSpec.activeLineGlowRadiusPx > 0f)
     val activeWeight = themeSpec?.activeFontWeight ?: style.fontWeight ?: FontWeight.Bold
-    val activeFont = themeSpec?.fontFamily ?: style.fontFamily
+    val activeFont = lyricsFontFamilyForText(fullText, themeSpec?.fontFamily ?: style.fontFamily)
+        ?: (themeSpec?.fontFamily ?: style.fontFamily)
 
     val fillStyle = remember(style, glow, themeSpec, currentWordIsLong, enableLineGlow, activeWeight, activeFont) {
         var s = style.copy(

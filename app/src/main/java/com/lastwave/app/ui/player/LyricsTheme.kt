@@ -10,6 +10,134 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
+private fun bundledScriptFont(resourceId: Int): FontFamily =
+    FontFamily(Font(resourceId), Font(R.font.noto_sans_fallback))
+
+enum class LyricsFont(
+    val id: String,
+    val displayName: String,
+    val androidTypefaceName: String,
+    val composeFamily: FontFamily,
+) {
+    KALAM("kalam", "Kalam", "sans-serif", bundledScriptFont(R.font.kalam)),
+    CAVEAT("caveat", "Caveat · Cyrillic", "sans-serif", bundledScriptFont(R.font.caveat)),
+    NANUM_PEN_SCRIPT("nanum-pen-script", "Nanum Pen Script · Korean", "sans-serif", bundledScriptFont(R.font.nanum_pen_script)),
+    YOMOGI("yomogi", "Yomogi · Japanese", "sans-serif", bundledScriptFont(R.font.yomogi)),
+    ZCOOL_KUAILE("zcool-kuaile", "ZCOOL KuaiLe · Chinese", "sans-serif", bundledScriptFont(R.font.zcool_kuaile)),
+    MARHEY("marhey", "Marhey · Arabic / Persian / Urdu", "sans-serif", bundledScriptFont(R.font.marhey)),
+    SHANTELL_SANS("shantell-sans", "Shantell Sans · Greek / Latin", "sans-serif", bundledScriptFont(R.font.shantell_sans)),
+    SRIRACHA("sriracha", "Sriracha · Thai", "sans-serif", bundledScriptFont(R.font.sriracha)),
+    NOTO_GURMUKHI("noto-sans-gurmukhi", "Noto Sans Gurmukhi · Punjabi", "sans-serif", bundledScriptFont(R.font.noto_sans_gurmukhi)),
+    NOTO_TAMIL("noto-sans-tamil", "Noto Sans Tamil", "sans-serif", bundledScriptFont(R.font.noto_sans_tamil)),
+    NOTO_TELUGU("noto-sans-telugu", "Noto Sans Telugu", "sans-serif", bundledScriptFont(R.font.noto_sans_telugu)),
+    NOTO_BENGALI("noto-sans-bengali", "Noto Sans Bengali · Assamese", "sans-serif", bundledScriptFont(R.font.noto_sans_bengali)),
+    // Retain legacy IDs so old preferences remain valid and selectable.
+    CURSIVE("system-cursive", "System Cursive", "cursive", FontFamily.Cursive),
+    SERIF("serif", "Serif", "serif", FontFamily.Serif),
+    SANS_SERIF("sans-serif", "Sans Serif", "sans-serif", FontFamily.SansSerif),
+    MONOSPACE("monospace", "Monospace", "monospace", FontFamily.Monospace),
+    CUSTOM("custom", "Imported font", "sans-serif", FontFamily.Default);
+
+    companion object {
+        fun fromId(id: String?): LyricsFont = when {
+            id.isNullOrBlank() || id.equals("cursive", ignoreCase = true) -> KALAM
+            else -> entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: KALAM
+        }
+    }
+}
+
+
+/** Detect the script actually sung and route it to its bundled Google font. */
+internal fun scriptLyricsFont(text: String): LyricsFont? {
+    // Japanese kana disambiguates Japanese kanji from Chinese Han characters.
+    if (text.any { it.code in 0x3040..0x30FF || it.code in 0x31F0..0x31FF }) return LyricsFont.YOMOGI
+    val counts = IntArray(12)
+    text.forEach { ch ->
+        val cp = ch.code
+        val index = when {
+            cp in 0x0041..0x007A || cp in 0x00C0..0x024F || cp in 0x1E00..0x1EFF || cp in 0x0900..0x097F -> 0 // Kalam: Latin/Vietnamese and Devanagari
+            cp in 0x0400..0x052F || cp in 0x2DE0..0x2DFF || cp in 0xA640..0xA69F -> 1
+            cp in 0x1100..0x11FF || cp in 0xAC00..0xD7AF -> 2
+            cp in 0x4E00..0x9FFF -> 4
+            cp in 0x0600..0x08FF || cp in 0xFB50..0xFDFF || cp in 0xFE70..0xFEFF -> 5
+            cp in 0x0370..0x03FF -> 6
+            cp in 0x0E00..0x0E7F -> 7
+            cp in 0x0A00..0x0A7F -> 8
+            cp in 0x0B80..0x0BFF -> 9
+            cp in 0x0C00..0x0C7F -> 10
+            cp in 0x0980..0x09FF -> 11
+            else -> -1
+        }
+        if (index >= 0) counts[index]++
+    }
+    val best = counts.indices.maxByOrNull { counts[it] } ?: return null
+    return if (counts[best] == 0) null else LyricsFont.entries[best]
+}
+
+/** Applies script switching only to the bundled 12-font family; imported and legacy faces remain respected. */
+internal fun lyricsFontFamilyForText(text: String, fallback: FontFamily?): FontFamily? {
+    val isBundledScriptFamily = LyricsFont.entries.take(12).any { it.composeFamily == fallback }
+    return if (isBundledScriptFamily) scriptLyricsFont(text)?.composeFamily ?: fallback else fallback
+}
+
+/** Decode every bundled script face on the background thread before lyrics need to swap scripts. */
+internal fun prewarmLyricsFonts(context: Context) {
+    LyricsFont.entries.take(12).forEach { font -> runCatching { loadLyricsTypeface(context, font) } }
+}
+
+private fun scriptTypeface(context: Context, resourceId: Int): Typeface {
+    val primary = ResourcesCompat.getFont(context, resourceId)
+        ?: Typeface.create("sans-serif", Typeface.NORMAL)
+    if (android.os.Build.VERSION.SDK_INT < 29) return primary
+    return runCatching {
+        val primaryFont = android.graphics.fonts.Font.Builder(context.resources, resourceId).build()
+        val fallbackFont = android.graphics.fonts.Font.Builder(
+            context.resources, R.font.noto_sans_fallback,
+        ).build()
+        val primaryFamily = android.graphics.fonts.FontFamily.Builder(primaryFont).build()
+        val fallbackFamily = android.graphics.fonts.FontFamily.Builder(fallbackFont).build()
+        Typeface.CustomFallbackBuilder(primaryFamily)
+            .setSystemFallback("sans-serif")
+            .setStyle(android.graphics.fonts.FontStyle(400, android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT))
+            .build()
+    }.getOrDefault(primary)
+}
+
+internal fun loadLyricsTypeface(context: Context, font: LyricsFont, customFontPath: String? = null): Typeface =
+    when (font) {
+        LyricsFont.KALAM -> scriptTypeface(context, R.font.kalam)
+        LyricsFont.CAVEAT -> scriptTypeface(context, R.font.caveat)
+        LyricsFont.NANUM_PEN_SCRIPT -> scriptTypeface(context, R.font.nanum_pen_script)
+        LyricsFont.YOMOGI -> scriptTypeface(context, R.font.yomogi)
+        LyricsFont.ZCOOL_KUAILE -> scriptTypeface(context, R.font.zcool_kuaile)
+        LyricsFont.MARHEY -> scriptTypeface(context, R.font.marhey)
+        LyricsFont.SHANTELL_SANS -> scriptTypeface(context, R.font.shantell_sans)
+        LyricsFont.SRIRACHA -> scriptTypeface(context, R.font.sriracha)
+        LyricsFont.NOTO_GURMUKHI -> scriptTypeface(context, R.font.noto_sans_gurmukhi)
+        LyricsFont.NOTO_TAMIL -> scriptTypeface(context, R.font.noto_sans_tamil)
+        LyricsFont.NOTO_TELUGU -> scriptTypeface(context, R.font.noto_sans_telugu)
+        LyricsFont.NOTO_BENGALI -> scriptTypeface(context, R.font.noto_sans_bengali)
+        LyricsFont.CUSTOM -> customFontPath
+            ?.let { path -> runCatching { Typeface.createFromFile(path) }.getOrNull() }
+            ?: scriptTypeface(context, R.font.kalam)
+        LyricsFont.CURSIVE -> Typeface.create("cursive", Typeface.NORMAL)
+        LyricsFont.SERIF -> Typeface.create("serif", Typeface.NORMAL)
+        LyricsFont.SANS_SERIF -> Typeface.create("sans-serif", Typeface.NORMAL)
+        LyricsFont.MONOSPACE -> Typeface.create("monospace", Typeface.NORMAL)
+    }
+
+@Composable
+internal fun rememberLyricsTypeface(font: LyricsFont, customFontPath: String? = null): Typeface {
+    val context = LocalContext.current
+    return remember(context, font, customFontPath) { loadLyricsTypeface(context, font, customFontPath) }
+}
+
+@Composable
+internal fun rememberLyricsFontFamily(font: LyricsFont, customFontPath: String? = null): FontFamily {
+    val typeface = rememberLyricsTypeface(font, customFontPath)
+    return remember(typeface, font) { if (font == LyricsFont.CUSTOM) FontFamily(typeface) else font.composeFamily }
+}
+
 enum class LyricsStyle(val id: String, val displayName: String) {
     DEFAULT("default", "Default"),
     FLOW("flow", "Flow"),
