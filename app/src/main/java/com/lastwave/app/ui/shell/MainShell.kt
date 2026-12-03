@@ -737,7 +737,7 @@ fun MainShell(
                             Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (ytConnection.photoUrl.isNotBlank() && ytConnection.isConnected) {
+                            if (ytConnection.photoUrl?.isNotBlank() == true && ytConnection.isConnected) {
                                 AsyncImage(
                                     model = ytConnection.photoUrl,
                                     contentDescription = "Active YouTube account profile",
