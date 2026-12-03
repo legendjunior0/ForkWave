@@ -1,9 +1,11 @@
 package com.lastwave.app.ui.player
 
 import com.lastwave.app.data.local.SeekbarStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -193,6 +195,11 @@ fun ModernLyricsPanel(
     resolvedArtworkUrl: String? = null,
 ) {
     val track = state.current ?: return
+    val fontWarmContext = LocalContext.current
+    LaunchedEffect(track.id) {
+        withContext(Dispatchers.IO) { prewarmLyricsFonts(fontWarmContext) }
+    }
+    val selectedLyricsFontFamily = rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
 
     var showShareDialog by rememberSaveable { mutableStateOf(false) }
     val canShareLyrics = lyricsState is LyricsUiState.Success &&
