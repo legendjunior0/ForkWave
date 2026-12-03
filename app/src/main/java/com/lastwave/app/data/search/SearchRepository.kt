@@ -317,6 +317,7 @@ class SearchRepository @Inject constructor(
             artworkUrl = item.artworkUrl,
             playbackUrl = url,
             playbackMimeType = mime,
+            sourceName = config.name.ifBlank { if (config.protocol == AddonProtocol.BITCHORD) "BitChord addon" else "LastWave addon" },
             durationMs = item.durationMs,
         )
     }
