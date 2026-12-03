@@ -18,8 +18,8 @@ enum class AppIcon(
         titleRes = R.string.app_icon_default,
         subtitleRes = R.string.app_icon_default_sub,
         componentName = "com.lastwave.app.MainActivity",
-        logoRes = R.drawable.ic_launcher_logo,
-        backgroundRes = R.color.ic_launcher_background,
+        logoRes = R.drawable.ic_launcher_logo_black,
+        backgroundRes = R.color.ic_launcher_background_black,
     ),
     DESKTOP(
         id = "desktop",
