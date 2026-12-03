@@ -936,4 +936,13 @@ private fun LandscapeArtworkContent(
             modifier = modifier,
         )
     }
+    if (kineticLrc.isNotBlank()) {
+        KineticLyricsPlayerOverlay(
+            player = player,
+            lrc = kineticLrc,
+            offsetMs = kineticLyricsOffsetMs,
+            seed = kineticSeed,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
