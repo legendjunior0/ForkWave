@@ -237,12 +237,12 @@ class SearchRepository @Inject constructor(
             )
             val outcome = client.search(query, "lossless", atmos = false)
             val response = outcome.getOrElse {
-                details += "$label: search failed — \${it.message ?: "request error"}"
+                details += "$label: search failed — ${it.message ?: "request error"}"
                 return@flatMap emptyList()
             }
             connected++
             totalHits += response.size
-            details += "$label: connected · \${response.size} search hits"
+            details += "$label: connected · ${response.size} search hits"
             response.filter { it.id.isNotBlank() && it.title.isNotBlank() }.map { track ->
                 val quality = listOf(track.audioQuality, track.quality, track.format)
                     .firstOrNull { it.isNotBlank() } ?: "Quality not reported"
@@ -251,11 +251,11 @@ class SearchRepository @Inject constructor(
                     quality.contains("24-bit", true) || quality.contains("24bit", true)
                 val qualityLabel = if (lossless) {
                     val depth = track.bitDepth?.let { "$it-bit" } ?: "Lossless"
-                    val rate = track.sampleRate?.let { "\${it.toInt()}kHz" }
+                    val rate = track.sampleRate?.let { "${it.toInt()}kHz" }
                     listOfNotNull(depth, rate).joinToString(" / ")
                 } else quality
                 val outputLabel = if (config.requiresLosslessOutput) {
-                    " · requires lossless output (addon gate override \${if (config.assumeLosslessOutput) "on" else "off"}; Bluetooth codec detection unavailable)"
+                    " · requires lossless output (addon gate override ${if (config.assumeLosslessOutput) "on" else "off"}; Bluetooth codec detection unavailable)"
                 } else " · no lossless-output gate"
                 SearchResultItem(
                     name = track.title,
@@ -263,12 +263,12 @@ class SearchRepository @Inject constructor(
                     url = track.directStreamUrl.orEmpty(),
                     artworkUrl = track.artworkURL,
                     subtitle = "$label • $qualityLabel$outputLabel",
-                    entityId = "addonsearch:\${config.id}:\${track.id}",
+                    entityId = "addonsearch:${config.id}:${track.id}",
                     durationMs = (track.duration.takeIf { it > 0.0 }?.times(1000.0))?.toLong(),
                 )
             }
         }.take(100)
-        addonSearchStatus = "Addon search: $connected/\${all.size} endpoints responded · $totalHits tracks\n" + details.joinToString("  |  ")
+        addonSearchStatus = "Addon search: $connected/${all.size} endpoints responded · $totalHits tracks\n" + details.joinToString("  |  ")
         return mapped
     }
 
