@@ -10,6 +10,167 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
+private fun bundledScriptFont(resourceId: Int): FontFamily =
+    FontFamily(Font(resourceId), Font(R.font.noto_sans_fallback))
+
+enum class LyricsFont(
+    val id: String,
+    val displayName: String,
+    val androidTypefaceName: String,
+    val composeFamily: FontFamily,
+) {
+    KALAM("kalam", "Kalam", "sans-serif", bundledScriptFont(R.font.kalam)),
+    CAVEAT("caveat", "Caveat · Cyrillic", "sans-serif", bundledScriptFont(R.font.caveat)),
+    NANUM_PEN_SCRIPT("nanum-pen-script", "Nanum Pen Script · Korean", "sans-serif", bundledScriptFont(R.font.nanum_pen_script)),
+    YOMOGI("yomogi", "Yomogi · Japanese", "sans-serif", bundledScriptFont(R.font.yomogi)),
+    ZCOOL_KUAILE("zcool-kuaile", "ZCOOL KuaiLe · Chinese", "sans-serif", bundledScriptFont(R.font.zcool_kuaile)),
+    MARHEY("marhey", "Marhey · Arabic / Persian / Urdu", "sans-serif", bundledScriptFont(R.font.marhey)),
+    SHANTELL_SANS("shantell-sans", "Shantell Sans · Greek / Latin", "sans-serif", bundledScriptFont(R.font.shantell_sans)),
+    SRIRACHA("sriracha", "Sriracha · Thai", "sans-serif", bundledScriptFont(R.font.sriracha)),
+    NOTO_GURMUKHI("noto-sans-gurmukhi", "Noto Sans Gurmukhi · Punjabi", "sans-serif", bundledScriptFont(R.font.noto_sans_gurmukhi)),
+    NOTO_TAMIL("noto-sans-tamil", "Noto Sans Tamil", "sans-serif", bundledScriptFont(R.font.noto_sans_tamil)),
+    NOTO_TELUGU("noto-sans-telugu", "Noto Sans Telugu", "sans-serif", bundledScriptFont(R.font.noto_sans_telugu)),
+    NOTO_BENGALI("noto-sans-bengali", "Noto Sans Bengali · Assamese", "sans-serif", bundledScriptFont(R.font.noto_sans_bengali)),
+    // Retain legacy IDs so old preferences remain valid and selectable.
+    CURSIVE("system-cursive", "System Cursive", "cursive", FontFamily.Cursive),
+    SERIF("serif", "Serif", "serif", FontFamily.Serif),
+    SANS_SERIF("sans-serif", "Sans Serif", "sans-serif", FontFamily.SansSerif),
+    MONOSPACE("monospace", "Monospace", "monospace", FontFamily.Monospace),
+    CUSTOM("custom", "Imported font", "sans-serif", FontFamily.Default);
+
+    val languageCoverage: String
+        get() = when (this) {
+            KALAM -> "English, Spanish, French, German, Vietnamese, Hindi, Marathi, Nepali and Sanskrit"
+            CAVEAT -> "Russian, Ukrainian, Bulgarian and Serbian (Cyrillic)"
+            NANUM_PEN_SCRIPT -> "Korean (Hangul)"
+            YOMOGI -> "Japanese (Hiragana, Katakana and Kanji)"
+            ZCOOL_KUAILE -> "Chinese (Simplified and Traditional Han characters)"
+            MARHEY -> "Arabic, Persian and Urdu"
+            SHANTELL_SANS -> "Greek and Latin-script fallback"
+            SRIRACHA -> "Thai"
+            NOTO_GURMUKHI -> "Punjabi (Gurmukhi)"
+            NOTO_TAMIL -> "Tamil"
+            NOTO_TELUGU -> "Telugu"
+            NOTO_BENGALI -> "Bengali and Assamese"
+            else -> "Legacy or imported font"
+        }
+
+    val scriptPreview: String
+        get() = when (this) {
+            KALAM -> "हर धुन में एक कहानी है · Music"
+            CAVEAT -> "Музыка — это чувства"
+            NANUM_PEN_SCRIPT -> "음악은 마음의 언어"
+            YOMOGI -> "音楽は心の言葉"
+            ZCOOL_KUAILE -> "音乐是心灵的语言"
+            MARHEY -> "الموسيقى لغة القلب"
+            SHANTELL_SANS -> "Η μουσική είναι η γλώσσα της ψυχής"
+            SRIRACHA -> "ดนตรีคือภาษาของหัวใจ"
+            NOTO_GURMUKHI -> "ਸੰਗੀਤ ਦਿਲ ਦੀ ਭਾਸ਼ਾ ਹੈ"
+            NOTO_TAMIL -> "இசை இதயத்தின் மொழி"
+            NOTO_TELUGU -> "సంగీతం హృదయ భాష"
+            NOTO_BENGALI -> "সঙ্গীত হৃদয়ের ভাষা"
+            else -> "The words should feel like music."
+        }
+
+    companion object {
+        val SCRIPT_FONTS: List<LyricsFont> = listOf(
+            KALAM, CAVEAT, NANUM_PEN_SCRIPT, YOMOGI, ZCOOL_KUAILE, MARHEY,
+            SHANTELL_SANS, SRIRACHA, NOTO_GURMUKHI, NOTO_TAMIL, NOTO_TELUGU, NOTO_BENGALI,
+        )
+
+        fun fromId(id: String?): LyricsFont = when {
+            id.isNullOrBlank() || id.equals("cursive", ignoreCase = true) -> KALAM
+            else -> entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: KALAM
+        }
+    }
+}
+
+private fun scriptTypeface(context: Context, resourceId: Int): Typeface {
+    val primary = ResourcesCompat.getFont(context, resourceId)
+        ?: Typeface.create("sans-serif", Typeface.NORMAL)
+    if (android.os.Build.VERSION.SDK_INT < 29) return primary
+    return runCatching {
+        val primaryFont = android.graphics.fonts.Font.Builder(context.resources, resourceId).build()
+        val fallbackFont = android.graphics.fonts.Font.Builder(
+            context.resources, R.font.noto_sans_fallback,
+        ).build()
+        val primaryFamily = android.graphics.fonts.FontFamily.Builder(primaryFont).build()
+        val fallbackFamily = android.graphics.fonts.FontFamily.Builder(fallbackFont).build()
+        Typeface.CustomFallbackBuilder(primaryFamily)
+            .addCustomFallback(fallbackFamily)
+            .setStyle(android.graphics.fonts.FontStyle(400, android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT))
+            .build()
+    }.getOrDefault(primary)
+}
+
+/**
+ * One ordered fallback family for lyrics. Android chooses the first bundled
+ * face containing each glyph, so mixed-language lines can switch scripts
+ * without changing the user's setting or splitting the timed lyric spans.
+ *
+ * Kalam is intentionally first for Latin + Devanagari. The script-specific
+ * Google Fonts follow, and Noto Sans is last for uncovered glyphs/symbols.
+ */
+private fun automaticScriptTypeface(context: Context): Typeface {
+    if (android.os.Build.VERSION.SDK_INT < 29) {
+        // CustomFallbackBuilder is API 29+. Older Android releases keep the
+        // Kalam base face and use their native system glyph fallback.
+        return scriptTypeface(context, R.font.kalam)
+    }
+
+    return runCatching {
+        val resources = listOf(
+            R.font.kalam,
+            R.font.caveat,
+            R.font.nanum_pen_script,
+            R.font.yomogi,
+            R.font.zcool_kuaile,
+            R.font.marhey,
+            R.font.shantell_sans,
+            R.font.sriracha,
+            R.font.noto_sans_gurmukhi,
+            R.font.noto_sans_tamil,
+            R.font.noto_sans_telugu,
+            R.font.noto_sans_bengali,
+            R.font.noto_sans_fallback,
+        )
+        val families = resources.map { resourceId ->
+            val font = android.graphics.fonts.Font.Builder(context.resources, resourceId).build()
+            android.graphics.fonts.FontFamily.Builder(font).build()
+        }
+        val builder = Typeface.CustomFallbackBuilder(families.first())
+        families.drop(1).forEach(builder::addCustomFallback)
+        builder
+            .setStyle(
+                android.graphics.fonts.FontStyle(
+                    400,
+                    android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT,
+                ),
+            )
+            .build()
+    }.getOrElse {
+        scriptTypeface(context, R.font.kalam)
+    }
+}
+
+internal fun loadLyricsTypeface(
+    context: Context,
+    font: LyricsFont = LyricsFont.KALAM,
+    customFontPath: String? = null,
+): Typeface = automaticScriptTypeface(context)
+
+@Composable
+internal fun rememberLyricsTypeface(font: LyricsFont, customFontPath: String? = null): Typeface {
+    val context = LocalContext.current
+    return remember(context, font, customFontPath) { loadLyricsTypeface(context, font, customFontPath) }
+}
+
+@Composable
+internal fun rememberLyricsFontFamily(font: LyricsFont = LyricsFont.KALAM, customFontPath: String? = null): FontFamily {
+    val typeface = rememberLyricsTypeface(font, customFontPath)
+    return remember(typeface) { FontFamily(typeface) }
+}
+
 enum class LyricsStyle(val id: String, val displayName: String) {
     DEFAULT("default", "Default"),
     FLOW("flow", "Flow"),
