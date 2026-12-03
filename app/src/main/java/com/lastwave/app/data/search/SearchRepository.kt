@@ -76,6 +76,11 @@ class SearchRepository @Inject constructor(
     }
     private val cacheLock = Any()
 
+    @Volatile
+    private var addonSearchStatus: String = "Addon search has not run"
+
+    fun addonSearchStatus(): String = addonSearchStatus
+
     suspend fun getSuggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext emptyList()
@@ -206,7 +211,23 @@ class SearchRepository @Inject constructor(
                 enabled = true,
             )
         }
-        return all.flatMap { config ->
+        if (all.isEmpty()) {
+            addonSearchStatus = "No enabled addons. Enable a provider in Provider Modules."
+            return emptyList()
+        }
+        var connected = 0
+        var totalHits = 0
+        val details = mutableListOf<String>()
+        val mapped = all.flatMap { config ->
+            val label = config.name.ifBlank { "Addon" }
+            if (config.requiresBitChordAuth) {
+                details += "$label: blocked — official BitChord authentication required"
+                return@flatMap emptyList()
+            }
+            if (config.requiresLosslessOutput && !config.assumeLosslessOutput) {
+                details += "$label: blocked — addon requires a lossless-capable output; device override is off"
+                return@flatMap emptyList()
+            }
             val client = AddonClient(
                 config.url,
                 nativeSecrets = nativeSecrets,
@@ -214,24 +235,41 @@ class SearchRepository @Inject constructor(
                 addonSettings = config.addonSettings,
                 pickedQuality = config.pickedQuality,
             )
-            val response = client.search(query, "lossless", atmos = false).getOrElse { emptyList() }
+            val outcome = client.search(query, "lossless", atmos = false)
+            val response = outcome.getOrElse {
+                details += "$label: search failed — \${it.message ?: "request error"}"
+                return@flatMap emptyList()
+            }
+            connected++
+            totalHits += response.size
+            details += "$label: connected · \${response.size} search hits"
             response.filter { it.id.isNotBlank() && it.title.isNotBlank() }.map { track ->
                 val quality = listOf(track.audioQuality, track.quality, track.format)
                     .firstOrNull { it.isNotBlank() } ?: "Quality not reported"
                 val lossless = (track.bitDepth != null && track.bitDepth!! >= 16) ||
                     quality.contains("flac", true) || quality.contains("lossless", true) ||
                     quality.contains("24-bit", true) || quality.contains("24bit", true)
+                val qualityLabel = if (lossless) {
+                    val depth = track.bitDepth?.let { "$it-bit" } ?: "Lossless"
+                    val rate = track.sampleRate?.let { "\${it.toInt()}kHz" }
+                    listOfNotNull(depth, rate).joinToString(" / ")
+                } else quality
+                val outputLabel = if (config.requiresLosslessOutput) {
+                    " · requires lossless output (addon gate override \${if (config.assumeLosslessOutput) "on" else "off"}; Bluetooth codec detection unavailable)"
+                } else " · no lossless-output gate"
                 SearchResultItem(
                     name = track.title,
                     artist = track.artist,
                     url = track.directStreamUrl.orEmpty(),
                     artworkUrl = track.artworkURL,
-                    subtitle = "${config.name.ifBlank { "Addon" }} • ${if (lossless) "Lossless candidate" else quality}",
-                    entityId = "addonsearch:${config.id}:${track.id}",
+                    subtitle = "$label • $qualityLabel$outputLabel",
+                    entityId = "addonsearch:\${config.id}:\${track.id}",
                     durationMs = (track.duration.takeIf { it > 0.0 }?.times(1000.0))?.toLong(),
                 )
             }
         }.take(100)
+        addonSearchStatus = "Addon search: $connected/\${all.size} endpoints responded · $totalHits tracks\n" + details.joinToString("  |  ")
+        return mapped
     }
 
     /** Resolve a Modules-tab row through its originating addon, never YouTube. */
