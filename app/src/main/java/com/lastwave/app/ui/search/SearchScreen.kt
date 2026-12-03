@@ -1164,14 +1164,13 @@ private fun SearchFilterPills(
     onTabSelected: (SearchTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Tracks and Local are source selectors in the row above; this row is
+    // reserved for the four media/category filters requested for this layout.
     val tabs = listOf(
-        SearchTab.TRACKS to R.string.search_tab_tracks,
-        SearchTab.LOCAL to R.string.search_tab_local,
         SearchTab.PODCASTS to R.string.search_tab_podcasts,
         SearchTab.ARTISTS to R.string.search_tab_artists,
         SearchTab.ALBUMS to R.string.search_tab_albums,
         SearchTab.PLAYLISTS to R.string.search_tab_playlists,
-        SearchTab.USERS to R.string.search_tab_users,
     )
     val colors = FilledTonalToggleButtonDefaults.filledTonalToggleButtonColors(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
@@ -1180,10 +1179,8 @@ private fun SearchFilterPills(
         checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     )
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEachIndexed { index, (tab, labelRes) ->
@@ -1198,8 +1195,8 @@ private fun SearchFilterPills(
                 onCheckedChange = { onTabSelected(tab) },
                 shapes = shapes,
                 colors = colors,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier.height(36.dp),
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 6.dp),
+                modifier = Modifier.weight(1f).height(36.dp),
             ) {
                 Text(
                     text = stringResource(labelRes),
