@@ -376,6 +376,7 @@ internal fun FullPlayer(
     translationLanguage: String = "",
     canvas: com.lastwave.app.data.canvas.CanvasArtwork? = null,
     canvasEnabled: Boolean = true,
+    onToggleSpotifyCanvasForTrack: (Boolean) -> Unit = {},
     canvasFullBleedEnabled: Boolean = true,
     canvasGradientBlurEnabled: Boolean = false,
     currentTab: FullPlayerTab,
@@ -2000,6 +2001,8 @@ internal fun FullPlayer(
                                                     onProbeLyricsProviders = onProbeLyricsProviders,
                                                     onSelectLyricsProvider = onSelectLyricsProvider,
                                                     onTryAnotherLyricsSource = onTryAnotherLyricsSource,
+                                                    spotifyCanvasEnabledForTrack = canvasEnabled,
+                                                    onToggleSpotifyCanvasForTrack = onToggleSpotifyCanvasForTrack,
                                                 )
                                             } else Row(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
