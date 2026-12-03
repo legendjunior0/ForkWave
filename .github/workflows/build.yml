@@ -64,8 +64,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "\${SIGNING_KEY:-}" || { echo "::error::Set the SIGNING_KEY repository secret to the base64 release keystore."; exit 1; }
-          test -n "\${RELEASE_STORE_PASSWORD:-}" || { echo "::error::Set RELEASE_STORE_PASSWORD (or KEY_STORE_PASSWORD) as a repository secret."; exit 1; }
+          test -n "${SIGNING_KEY:-}" || { echo "::error::Set the SIGNING_KEY repository secret to the base64 release keystore."; exit 1; }
+          test -n "${RELEASE_STORE_PASSWORD:-}" || { echo "::error::Set RELEASE_STORE_PASSWORD (or KEY_STORE_PASSWORD) as a repository secret."; exit 1; }
           echo "::add-mask::$SIGNING_KEY"
           echo "::add-mask::$RELEASE_STORE_PASSWORD"
           printf '%s' "$SIGNING_KEY" | tr -d '\r\n' | base64 --decode >/dev/null
