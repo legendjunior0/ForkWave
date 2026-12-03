@@ -79,7 +79,7 @@ internal fun scriptLyricsFont(text: String): LyricsFont? {
         if (index >= 0) counts[index]++
     }
     val best = counts.indices.maxByOrNull { counts[it] } ?: return null
-    return if (counts[best] == 0) null else entries[best]
+    return if (counts[best] == 0) null else LyricsFont.entries[best]
 }
 
 /** Applies script switching only to the bundled 12-font family; imported and legacy faces remain respected. */
