@@ -11,6 +11,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1159,38 +1160,79 @@ private fun SearchSourceFilterPills(
         SearchSource.LOCAL to "Local",
         SearchSource.MODULES to "Modules",
     )
-    val colors = FilledTonalToggleButtonDefaults.filledTonalToggleButtonColors(
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        checkedContainerColor = MaterialTheme.colorScheme.primary,
-        checkedContentColor = MaterialTheme.colorScheme.onPrimary,
-    )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEachIndexed { index, (source, label) ->
             val selected = selectedSource == source
-            val shapes = when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+            val outerRadius = 50.dp
+            val innerRadius = 18.dp
+            val topStartTarget = when {
+                selected -> outerRadius
+                index == 0 -> outerRadius
+                else -> innerRadius
             }
-            FilledTonalToggleButton(
-                checked = selected,
-                onCheckedChange = { onSourceSelected(source) },
-                shapes = shapes,
-                colors = colors,
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f).height(36.dp),
+            val bottomStartTarget = topStartTarget
+            val topEndTarget = when {
+                selected -> outerRadius
+                index == tabs.lastIndex -> outerRadius
+                else -> innerRadius
+            }
+            val bottomEndTarget = topEndTarget
+
+            val topStart by androidx.compose.animation.core.animateDpAsState(
+                targetValue = topStartTarget,
+                animationSpec = tween(durationMillis = 180),
+                label = "sourceTabTopStart",
+            )
+            val topEnd by androidx.compose.animation.core.animateDpAsState(
+                targetValue = topEndTarget,
+                animationSpec = tween(durationMillis = 180),
+                label = "sourceTabTopEnd",
+            )
+            val bottomEnd by androidx.compose.animation.core.animateDpAsState(
+                targetValue = bottomEndTarget,
+                animationSpec = tween(durationMillis = 180),
+                label = "sourceTabBottomEnd",
+            )
+            val bottomStart by androidx.compose.animation.core.animateDpAsState(
+                targetValue = bottomStartTarget,
+                animationSpec = tween(durationMillis = 180),
+                label = "sourceTabBottomStart",
+            )
+            val tabShape = RoundedCornerShape(
+                topStart = topStart,
+                topEnd = topEnd,
+                bottomEnd = bottomEnd,
+                bottomStart = bottomStart,
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(tabShape)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else Color.Transparent,
+                    )
+                    .selectable(
+                        selected = selected,
+                        onClick = { onSourceSelected(source) },
+                        role = androidx.compose.ui.semantics.Role.Tab,
+                    )
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     ),
@@ -1200,4 +1242,3 @@ private fun SearchSourceFilterPills(
         }
     }
 }
-
