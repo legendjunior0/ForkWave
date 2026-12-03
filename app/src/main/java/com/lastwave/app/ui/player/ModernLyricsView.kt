@@ -195,8 +195,11 @@ fun ModernLyricsPanel(
     resolvedArtworkUrl: String? = null,
 ) {
     val track = state.current ?: return
+    val showLyricsToast: (String) -> Unit = { message ->
+        android.widget.Toast.makeText(translationContext, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
     val fontWarmContext = LocalContext.current
-    LaunchedEffect(track.id) {
+    LaunchedEffect(track) {
         withContext(Dispatchers.IO) { prewarmLyricsFonts(fontWarmContext) }
     }
     val selectedLyricsFontFamily = rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
@@ -295,10 +298,6 @@ fun ModernLyricsPanel(
                 subReveal.animateTo(1f, tween(LYRIC_SUBLINE_OPEN_MS, easing = FastOutSlowInEasing))
             }
         }
-    }
-
-    fun showLyricsToast(message: String) {
-        android.widget.Toast.makeText(translationContext, message, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     fun cancelTranslationLoad() {
