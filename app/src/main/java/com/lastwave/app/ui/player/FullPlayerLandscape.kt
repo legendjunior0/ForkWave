@@ -942,6 +942,7 @@ private fun LandscapeArtworkContent(
             lrc = kineticLrc,
             offsetMs = kineticLyricsOffsetMs,
             seed = kineticSeed,
+            onShuffle = onShuffleKineticStyle,
             modifier = Modifier.fillMaxSize(),
         )
     }
