@@ -515,7 +515,10 @@ class PlayerViewModel @Inject constructor(
             combine(
                 player.chromeState.map { it.current }.distinctUntilChanged(),
                 settingsPreferences.settings.map { Triple(it.canvasEnabled, it.canvasOverCellular, it.canvasDisabledTrackKeys) }.distinctUntilChanged(),
-            ) { track, (enabled, cellular, disabledTrackKeys) -> Triple(track, enabled, cellular, disabledTrackKeys) }.collect { (track, enabled, cellular, disabledTrackKeys) ->
+            ) { track, (enabled, cellular, disabledTrackKeys) ->
+                track to Triple(enabled, cellular, disabledTrackKeys)
+            }.collect { (track, canvasSettings) ->
+                val (enabled, cellular, disabledTrackKeys) = canvasSettings
                 val trackCanvasKey = track?.let(::spotifyCanvasTrackKey)
                 val trackEnabled = enabled && (trackCanvasKey == null || trackCanvasKey !in disabledTrackKeys)
                 val key = track?.let { "${it.videoId ?: ""}|${it.artist}|${it.title}|$trackEnabled|$cellular" }
