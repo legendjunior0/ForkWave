@@ -1150,6 +1150,7 @@ private fun SearchBrowseChip(
 }
 
 @Composable
+// Search-source segment corner states follow the reference: inactive end caps, selected full pill.
 private fun SearchSourceFilterPills(
     selectedSource: SearchSource,
     onSourceSelected: (SearchSource) -> Unit,
