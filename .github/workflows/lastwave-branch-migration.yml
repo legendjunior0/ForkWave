@@ -1,0 +1,170 @@
+name: One-time LastWave branch migration
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out ForkWave main for the one-time runner
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Rebase every development branch onto LastWave
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Clash-Projects/LastWave-Native.git
+          git fetch --no-tags upstream main
+          git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
+
+          UPSTREAM_SHA="$(git rev-parse upstream/main)"
+          echo "# LastWave branch migration" > rebase-report.md
+          echo >> rebase-report.md
+          echo "- Upstream: `Clash-Projects/LastWave-Native`" >> rebase-report.md
+          echo "- Baseline: `$UPSTREAM_SHA`" >> rebase-report.md
+          echo "- ForkWave `main` was excluded." >> rebase-report.md
+          echo >> rebase-report.md
+          echo "| Branch | Result | Previous SHA | New SHA / Detail |" >> rebase-report.md
+          echo "|---|---|---|---|" >> rebase-report.md
+
+          TRACKING_SHA="$(git ls-remote origin refs/heads/lastwave/main | awk '{print $1}')"
+          if [ -n "$TRACKING_SHA" ]; then
+            git push origin "$UPSTREAM_SHA:refs/heads/lastwave/main" --force-with-lease="refs/heads/lastwave/main:$TRACKING_SHA"
+          else
+            git push origin "$UPSTREAM_SHA:refs/heads/lastwave/main"
+          fi
+
+          SUCCESS_BRANCHES=""
+          FAILED=0
+          TOTAL=0
+          mapfile -t BRANCHES < <(
+            git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin |
+            grep -v -E '^(main|lastwave/main|maintenance/upstream-rebase)$' |
+            sort
+          )
+
+          for BRANCH in "${BRANCHES[@]}"; do
+            TOTAL=$((TOTAL + 1))
+            ORIGINAL_SHA="$(git rev-parse "refs/remotes/origin/$BRANCH")"
+            WORK="migration-work"
+
+            # This branch contains exposed signing-key history. Reset it to
+            # clean upstream instead of copying that secret into a new history.
+            if [ "$BRANCH" = "fix/reuse-existing-apk-signature" ]; then
+              git switch --force-create "$WORK" "$UPSTREAM_SHA"
+              NEW_SHA="$(git rev-parse HEAD)"
+              if git push origin "$WORK:refs/heads/$BRANCH" --force-with-lease="refs/heads/$BRANCH:$ORIGINAL_SHA"; then
+                echo "| `$BRANCH` | RESET (secret-bearing commits excluded) | `$ORIGINAL_SHA` | `$NEW_SHA` |" >> rebase-report.md
+                SUCCESS_BRANCHES="$SUCCESS_BRANCHES $BRANCH"
+              else
+                echo "| `$BRANCH` | PUSH FAILED | `$ORIGINAL_SHA` | Ref lease / permission error |" >> rebase-report.md
+                FAILED=$((FAILED + 1))
+              fi
+              continue
+            fi
+
+            CUTOFF="$(git merge-base refs/remotes/origin/main "refs/remotes/origin/$BRANCH" 2>/dev/null || true)"
+            if [ -z "$CUTOFF" ]; then
+              echo "| `$BRANCH` | BLOCKED (no common base) | `$ORIGINAL_SHA` | Not changed |" >> rebase-report.md
+              FAILED=$((FAILED + 1))
+              continue
+            fi
+
+            git switch --force-create "$WORK" "$ORIGINAL_SHA" >/dev/null 2>&1 || {
+              echo "| `$BRANCH` | CHECKOUT FAILED | `$ORIGINAL_SHA` | Not changed |" >> rebase-report.md
+              FAILED=$((FAILED + 1))
+              continue
+            }
+
+            if ! GIT_EDITOR=true git -c rerere.enabled=true rebase --onto "$UPSTREAM_SHA" "$CUTOFF"; then
+              git rebase --abort >/dev/null 2>&1 || true
+              echo "| `$BRANCH` | CONFLICT (not force-pushed) | `$ORIGINAL_SHA` | Manual resolution required |" >> rebase-report.md
+              FAILED=$((FAILED + 1))
+              continue
+            fi
+
+            if ! git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
+              echo "| `$BRANCH` | VALIDATION FAILED | `$ORIGINAL_SHA` | Upstream not an ancestor; not pushed |" >> rebase-report.md
+              FAILED=$((FAILED + 1))
+              continue
+            fi
+
+            # Ensure no signing material remains tracked at the branch tip.
+            if git ls-tree -r --name-only HEAD | grep -Eq '^signing/.*(keystore|\.jks|\.b64)$'; then
+              git ls-tree -r --name-only HEAD |
+                grep -E '^signing/.*(keystore|\.jks|\.b64)$' |
+                while IFS= read -r SECRET_PATH; do git rm -f -- "$SECRET_PATH"; done
+              git commit -m "Remove signing material from development branch"
+            fi
+
+            NEW_SHA="$(git rev-parse HEAD)"
+            if git push origin "$WORK:refs/heads/$BRANCH" --force-with-lease="refs/heads/$BRANCH:$ORIGINAL_SHA"; then
+              echo "| `$BRANCH` | REBASED | `$ORIGINAL_SHA` | `$NEW_SHA` |" >> rebase-report.md
+              SUCCESS_BRANCHES="$SUCCESS_BRANCHES $BRANCH"
+            else
+              echo "| `$BRANCH` | PUSH FAILED | `$ORIGINAL_SHA` | Ref lease / permission error |" >> rebase-report.md
+              FAILED=$((FAILED + 1))
+            fi
+          done
+
+          # Existing PRs should compare their feature work to LastWave, not
+          # to ForkWave main. Retarget only PRs whose head was migrated.
+          for ENTRY in "17:feature/kinetic-landscape-lyrics" "16:fix/search-filter-row-layout" "13:feat/lossless-next-track-cache-512mb" "12:feat/search-bar-navigation" "9:feat/quick-action-account-avatar-swipe"; do
+            PR="${ENTRY%%:*}"
+            BRANCH="${ENTRY#*:}"
+            if [[ " $SUCCESS_BRANCHES " == *" $BRANCH "* ]]; then
+              if gh api --method PATCH "repos/legendjunior0/ForkWave/pulls/$PR" -f base='lastwave/main' >/dev/null; then
+                echo "- PR #$PR retargeted to `lastwave/main`." >> rebase-report.md
+              else
+                echo "- PR #$PR base update failed; manual review needed." >> rebase-report.md
+              fi
+            fi
+          done
+
+          {
+            echo
+            echo "- Branches examined: $TOTAL"
+            echo "- Branches migrated: $((TOTAL - FAILED))"
+            echo "- Branches needing follow-up: $FAILED"
+          } >> rebase-report.md
+          cat rebase-report.md >> "$GITHUB_STEP_SUMMARY"
+
+          # The temporary runner branch is not part of the final structure.
+          git push origin --delete maintenance/upstream-rebase >/dev/null 2>&1 || true
+
+      - name: Remove the one-time workflow from main
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git switch --force-create migration-main-cleanup origin/main
+          WORKFLOW_PATH=".github/workflows/lastwave-branch-migration.yml"
+          if git ls-files --error-unmatch "$WORKFLOW_PATH" >/dev/null 2>&1; then
+            git rm "$WORKFLOW_PATH"
+            git commit -m "chore: remove one-time LastWave migration workflow"
+            git push origin HEAD:refs/heads/main
+          fi
+
+      - name: Upload migration report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lastwave-branch-migration-report
+          path: rebase-report.md
+          if-no-files-found: warn
