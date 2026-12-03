@@ -193,6 +193,11 @@ fun ModernLyricsPanel(
     resolvedArtworkUrl: String? = null,
 ) {
     val track = state.current ?: return
+    val fontWarmContext = LocalContext.current
+    val showLyricsToast: (String) -> Unit = { message ->
+        android.widget.Toast.makeText(fontWarmContext, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
+    val selectedLyricsFontFamily = rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
 
     var showShareDialog by rememberSaveable { mutableStateOf(false) }
     val canShareLyrics = lyricsState is LyricsUiState.Success &&
