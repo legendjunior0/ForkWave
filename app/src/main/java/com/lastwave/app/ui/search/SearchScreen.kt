@@ -104,6 +104,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.lastwave.app.data.search.SearchResultItem
 import com.lastwave.app.data.search.SearchTab
+import com.lastwave.app.data.search.SearchSource
 import com.lastwave.app.ui.common.ArtworkImage
 import com.lastwave.app.ui.common.ArtworkViewModel
 import com.lastwave.app.ui.common.ExpressiveMotion
@@ -345,11 +346,26 @@ fun SearchScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Modern Segmented Filter Pills
+                // Source selector: the search target is separate from the media/category filters below.
+                SearchSourceFilterPills(
+                    selectedSource = state.source,
+                    onSourceSelected = viewModel::setSource,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+
+                // Existing media/category filters retain their native ForkWave styling.
                 SearchFilterPills(
                     selectedTab = state.tab,
                     onTabSelected = viewModel::setTab,
                 )
+                if (state.statusMessage != null) {
+                    Text(
+                        text = state.statusMessage.orEmpty(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 8.dp, end = 8.dp),
+                    )
+                }
             }
         }
 
@@ -1088,6 +1104,55 @@ private fun SearchResultRow(
 }
 
 @Composable
+@Composable
+private fun SearchSourceFilterPills(
+    selectedSource: SearchSource,
+    onSourceSelected: (SearchSource) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tabs = listOf(
+        SearchSource.TRACKS to "Tracks",
+        SearchSource.LOCAL to "Local",
+        SearchSource.MODULES to "Modules",
+    )
+    val colors = FilledTonalToggleButtonDefaults.filledTonalToggleButtonColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    )
+    Row(
+        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEachIndexed { index, (source, label) ->
+            val selected = selectedSource == source
+            val shapes = when (index) {
+                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+            }
+            FilledTonalToggleButton(
+                checked = selected,
+                onCheckedChange = { onSourceSelected(source) },
+                shapes = shapes,
+                colors = colors,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
 private fun SearchFilterPills(
     selectedTab: SearchTab,
     onTabSelected: (SearchTab) -> Unit,
