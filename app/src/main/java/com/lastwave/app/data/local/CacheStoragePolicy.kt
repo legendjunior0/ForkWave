@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** Coordinates the combined on-disk budget for artwork and streamed audio. */
 object CacheStoragePolicy {
     const val MEGABYTE_BYTES = 1_000_000L
-    const val DEFAULT_LIMIT_MB = 320
+    const val DEFAULT_LIMIT_MB = 512
     const val MIN_LIMIT_MB = 128
     const val MAX_LIMIT_MB = 4000
     private val configuredLimitMb = AtomicInteger(DEFAULT_LIMIT_MB)
