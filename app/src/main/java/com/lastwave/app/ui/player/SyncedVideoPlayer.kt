@@ -67,6 +67,7 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
@@ -143,6 +144,7 @@ import com.lastwave.app.data.video.extractYoutubeVideoId
 import com.lastwave.app.data.video.shouldPreloadVideo
 import com.lastwave.app.playback.MusicPlayer
 import com.lastwave.app.playback.PlayableTrack
+import com.lastwave.app.lyrics.kinetic.KineticLyricsStage
 import com.lastwave.app.ui.common.EdgeToEdgeDialogWindow
 import com.lastwave.app.ui.common.ExpressiveLoadingIndicator
 import com.lastwave.app.ui.common.adaptiveContentWidth
@@ -327,7 +329,12 @@ fun SyncedCoverVideoPlayer(
     musicPlayer: MusicPlayer,
     onCloseVideo: () -> Unit,
     onEnterFullscreen: (() -> Unit)? = null,
+    kineticLrc: String = "",
+    kineticLyricsOffsetMs: Long = 0L,
+    kineticSeed: Int = 1,
+    onShuffleKineticStyle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    fullBleed: Boolean = false,
     fullBleed: Boolean = false,
     viewModel: SyncedVideoViewModel = hiltViewModel(),
 ) {
@@ -642,6 +649,19 @@ fun SyncedCoverVideoPlayer(
             }
         }
 
+        if (
+            kineticLrc.isNotBlank() &&
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+            uiState !is SyncedVideoUiState.Error
+        ) {
+            KineticLyricsStage(
+                lrc = kineticLrc,
+                positionMs = (progressState.positionMs + kineticLyricsOffsetMs).coerceAtLeast(0L),
+                seed = kineticSeed,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         // Animated double-tap seek side bubbles
         AnimatedVisibility(
             visible = doubleTapSide == VideoSeekSide.REWIND,
@@ -790,6 +810,17 @@ fun SyncedCoverVideoPlayer(
                     Spacer(Modifier.width(6.dp))
                 }
 
+                if (kineticLrc.isNotBlank() && onShuffleKineticStyle != null) {
+                    IconButton(onClick = onShuffleKineticStyle) {
+                        Icon(
+                            Icons.Rounded.Shuffle,
+                            contentDescription = "Shuffle kinetic lyric style",
+                            tint = Color.White,
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+
                 // Fullscreen Button
                 if (onEnterFullscreen != null) {
                     Surface(
@@ -881,6 +912,10 @@ fun FullscreenLandscapeVideoStage(
     musicPlayer: MusicPlayer,
     onMinimize: () -> Unit,
     onCloseVideo: () -> Unit,
+    kineticLrc: String = "",
+    kineticLyricsOffsetMs: Long = 0L,
+    kineticSeed: Int = 1,
+    onShuffleKineticStyle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: SyncedVideoViewModel = hiltViewModel(),
 ) {
@@ -1145,6 +1180,15 @@ fun FullscreenLandscapeVideoStage(
             }
         }
 
+        if (kineticLrc.isNotBlank() && uiState !is SyncedVideoUiState.Error) {
+            KineticLyricsStage(
+                lrc = kineticLrc,
+                positionMs = (progressState.positionMs + kineticLyricsOffsetMs).coerceAtLeast(0L),
+                seed = kineticSeed,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         // Animated double-tap seek side bubbles
         AnimatedVisibility(
             visible = doubleTapSide == VideoSeekSide.REWIND,
@@ -1321,6 +1365,26 @@ fun FullscreenLandscapeVideoStage(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+
+                if (kineticLrc.isNotBlank() && onShuffleKineticStyle != null) {
+                    Surface(
+                        onClick = onShuffleKineticStyle,
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.55f),
+                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.20f)),
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Shuffle,
+                                contentDescription = "Shuffle kinetic lyric style",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }

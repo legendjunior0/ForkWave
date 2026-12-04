@@ -296,6 +296,7 @@ import com.lastwave.app.playback.isSpatialAudioCodec
 import com.lastwave.app.playback.qualityBadgeLabel
 import com.lastwave.app.playback.SignalPathReport
 import com.lastwave.app.playback.PlaybackProgressState
+import com.lastwave.app.lyrics.kinetic.buildKineticLrc
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.lastwave.app.data.artwork.ArtworkNormalizer
 import com.lastwave.app.playback.PlayableTrack
@@ -441,6 +442,80 @@ internal fun FullPlayer(
     val fullBleedBlocked = isTabletLandscape
     val showFullBleed = canvasFullBleedEnabled && !showSyncedVideo && !fullBleedBlocked && nowPlayingDesign == NowPlayingDesign.CLASSIC
     val showSleeveCanvas = isCanvasActive && !showFullBleed && !showSyncedVideo
+    val kineticTrackKey = track.videoId?.takeIf { it.isNotBlank() }
+        ?: "${track.artist}|${track.title}"
+    val kineticLrc = remember(lyricsState) {
+        val success = lyricsState as? LyricsUiState.Success
+        if (success?.isSynced == true && !success.isInstrumental) {
+            buildKineticLrc(success.lines)
+        } else {
+            ""
+        }
+    }
+    // The kinetic renderer is an explicit user-selected lyrics style; it
+    // must not silently overlay the native styles just because synced LRC exists.
+    val selectedKineticLrc = if (lyricsStyle == LyricsStyle.KINETIC) kineticLrc else ""
+    var kineticSeed by remember(kineticTrackKey) {
+        mutableIntStateOf(kineticTrackKey.hashCode())
+    }
+    val shuffleKineticStyle = { kineticSeed += 1 }
+    var landscapeVideoAttemptedKey by remember { mutableStateOf<String?>(null) }
+    var autoLandscapeVideoKey by remember { mutableStateOf<String?>(null) }
+    val hasLandscapeCanvasVideo = canvasEnabled && canvas?.wideUrl?.isNotBlank() == true
+
+    // Landscape prefers a native wide Canvas asset. On phones, the synced
+    // music-video resolver is tried first; the wide Canvas/cover remains the
+    // fallback when no matching video exists.
+    LaunchedEffect(
+        isLandscape,
+        kineticTrackKey,
+        kineticLrc,
+        showSyncedVideo,
+        syncedVideoState,
+        canWatchVideo,
+        track.artworkUrl,
+        hasLandscapeCanvasVideo,
+    ) {
+        val canUseKineticVideo = lyricsStyle == LyricsStyle.KINETIC && kineticLrc.isNotBlank() &&
+            track.artworkUrl?.startsWith("file://") != true
+        if (!isLandscape || !canUseKineticVideo || hasLandscapeCanvasVideo) {
+            if (autoLandscapeVideoKey != null && showSyncedVideo) {
+                syncedVideoVm.setVideoActive(false)
+            }
+            autoLandscapeVideoKey = null
+            landscapeVideoAttemptedKey = null
+            return@LaunchedEffect
+        }
+
+        if (landscapeVideoAttemptedKey != kineticTrackKey) {
+            val wasAutoOpened = autoLandscapeVideoKey != null
+            landscapeVideoAttemptedKey = kineticTrackKey
+            when {
+                showSyncedVideo && wasAutoOpened -> {
+                    // Keep an automatically selected landscape video across
+                    // track changes; the ViewModel's open flag prevents its
+                    // normal track-change reset from closing the surface.
+                    autoLandscapeVideoKey = kineticTrackKey
+                    syncedVideoVm.setVideoActive(true)
+                }
+                !showSyncedVideo && canWatchVideo -> {
+                    autoLandscapeVideoKey = kineticTrackKey
+                    syncedVideoVm.setVideoActive(true)
+                }
+            }
+        }
+
+        if (autoLandscapeVideoKey == kineticTrackKey &&
+            syncedVideoState is SyncedVideoUiState.Error &&
+            !canWatchVideo
+        ) {
+            // A verified no-match for this track reveals the native wide
+            // Canvas/artwork instead of an error surface over it.
+            autoLandscapeVideoKey = null
+            syncedVideoVm.setVideoActive(false)
+        }
+    }
+
     // activeCanvas is the single gate every render branch below keys off, so it also
     // carries the Animated Album Canvas toggle. The ViewModel nulls canvasState
     // asynchronously, so without this a disabled toggle still paints one frame of
@@ -712,6 +787,10 @@ internal fun FullPlayer(
                 isVideoFullscreen = false
                 syncedVideoVm.setVideoActive(false)
             },
+            kineticLrc = selectedKineticLrc,
+            kineticLyricsOffsetMs = lyricsOffsetMs,
+            kineticSeed = kineticSeed,
+            onShuffleKineticStyle = shuffleKineticStyle,
             modifier = Modifier.fillMaxSize(),
         )
         return
@@ -1075,6 +1154,18 @@ internal fun FullPlayer(
 
                 // Player Lyrics puts white text over the art: a scrim keeps it
                 // legible without hiding what plays behind. Read only in draw.
+                // Kinetic typography stays scoped to the landscape artwork/video surface.
+                if (!isTablet && isLandscape && !isVideoActive && selectedKineticLrc.isNotBlank()) {
+                    KineticLyricsPlayerOverlay(
+                        player = player,
+                        lrc = selectedKineticLrc,
+                        offsetMs = lyricsOffsetMs,
+                        seed = kineticSeed,
+                        onShuffle = shuffleKineticStyle,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
                 val playerLyricsScrim = animateFloatAsState(
                     targetValue = when {
                         !playerLyricsActive || currentTab != FullPlayerTab.NOW_PLAYING -> 0f
@@ -1095,6 +1186,10 @@ internal fun FullPlayer(
                     musicPlayer = player,
                     onCloseVideo = { syncedVideoVm.setVideoActive(false) },
                     onEnterFullscreen = { isVideoFullscreen = true },
+            kineticLrc = selectedKineticLrc,
+            kineticLyricsOffsetMs = lyricsOffsetMs,
+            kineticSeed = kineticSeed,
+            onShuffleKineticStyle = shuffleKineticStyle,
                     fullBleed = true,
                     modifier = Modifier.fillMaxSize(),
                 )
