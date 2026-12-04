@@ -370,6 +370,10 @@ internal fun FullPlayerLandscape(
     onCloseVideo: () -> Unit = {},
     onEnterFullscreen: () -> Unit = {},
     resolvedArtworkUrl: String? = null,
+    kineticLrc: String = "",
+    kineticLyricsOffsetMs: Long = 0L,
+    kineticSeed: Int = 1,
+    onShuffleKineticStyle: (() -> Unit)? = null,
 ) {
     val playerForeground = LocalPlayerForeground.current
     val windowActive = rememberPlayerWindowActive()
@@ -393,6 +397,10 @@ internal fun FullPlayerLandscape(
             isVideoActive = isVideoActive,
             onCloseVideo = onCloseVideo,
             onEnterFullscreen = onEnterFullscreen,
+            kineticLrc = kineticLrc,
+            kineticLyricsOffsetMs = kineticLyricsOffsetMs,
+            kineticSeed = kineticSeed,
+            onShuffleKineticStyle = onShuffleKineticStyle,
             modifier = Modifier.weight(1f),
         )
 
@@ -580,6 +588,10 @@ internal fun LandscapeArtworkPane(
     onEnterFullscreen: () -> Unit,
     /** On = edge-to-edge art behind the controls; off = framed sleeve card. */
     fullBleed: Boolean,
+    kineticLrc: String = "",
+    kineticLyricsOffsetMs: Long = 0L,
+    kineticSeed: Int = 1,
+    onShuffleKineticStyle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -735,6 +747,10 @@ internal fun LandscapeArtworkPane(
                         pausedForTransition = shownDismissY > 1f,
                         onCloseVideo = onCloseVideo,
                         onEnterFullscreen = onEnterFullscreen,
+                        kineticLrc = kineticLrc,
+                        kineticLyricsOffsetMs = kineticLyricsOffsetMs,
+                        kineticSeed = kineticSeed,
+                        onShuffleKineticStyle = onShuffleKineticStyle,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -765,6 +781,10 @@ internal fun LandscapeArtworkPane(
                             pausedForTransition = shownDismissY > 1f,
                             onCloseVideo = onCloseVideo,
                             onEnterFullscreen = onEnterFullscreen,
+                            kineticLrc = kineticLrc,
+                            kineticLyricsOffsetMs = kineticLyricsOffsetMs,
+                            kineticSeed = kineticSeed,
+                            onShuffleKineticStyle = onShuffleKineticStyle,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -879,6 +899,10 @@ private fun LandscapeArtworkContent(
     pausedForTransition: Boolean,
     onCloseVideo: () -> Unit,
     onEnterFullscreen: () -> Unit,
+    kineticLrc: String = "",
+    kineticLyricsOffsetMs: Long = 0L,
+    kineticSeed: Int = 1,
+    onShuffleKineticStyle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (isVideoActive) {
@@ -887,10 +911,20 @@ private fun LandscapeArtworkContent(
             musicPlayer = player,
             onCloseVideo = onCloseVideo,
             onEnterFullscreen = onEnterFullscreen,
+            kineticLrc = kineticLrc,
+            kineticLyricsOffsetMs = kineticLyricsOffsetMs,
+            kineticSeed = kineticSeed,
+            onShuffleKineticStyle = onShuffleKineticStyle,
             modifier = modifier,
         )
         return
     }
+    if (kineticLrc.isNotBlank()) {
+        KineticLyricsPlayerOverlay(
+            lrc = kineticLrc,
+            offsetMs = kineticLyricsOffsetMs,
+            seed = kineticSeed,
+            onShuffle = onShuffleKineticStyle,
     // Static cover first, Canvas on top, handing over as the video fades in.
     var canvasCover by remember(canvas?.url) { mutableFloatStateOf(0f) }
     StaticArtworkHero(
