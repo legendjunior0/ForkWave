@@ -282,8 +282,6 @@ fun LyricsStyle.toThemeSpec(): LyricsThemeSpec = when (this) {
         transitionEasing = FastOutSlowInEasing,
     )
 
-    // Kinetic is a separate playhead-driven overlay. The standard lyrics
-    // surface keeps a safe baseline theme when the phone is in portrait mode.
     LyricsStyle.KINETIC -> LyricsThemeSpec()
 
 }
