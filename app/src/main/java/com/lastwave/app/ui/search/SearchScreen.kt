@@ -16,6 +16,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -360,11 +361,21 @@ fun SearchScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Modern Segmented Filter Pills
-                SearchFilterPills(
-                    selectedTab = state.tab,
-                    onTabSelected = viewModel::setTab,
+                // Source selector: the search target is separate from the media/category filters below.
+                SearchSourceFilterPills(
+                    selectedSource = state.source,
+                    onSourceSelected = viewModel::setSource,
+                    modifier = Modifier.padding(bottom = 6.dp),
                 )
+
+                if (state.statusMessage != null) {
+                    Text(
+                        text = state.statusMessage.orEmpty(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 8.dp, end = 8.dp),
+                    )
+                }
             }
         }
 
@@ -505,6 +516,43 @@ fun SearchScreen(
                             }
                         }
 
+                        item(key = "browse_section") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    "Browse",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 12.dp),
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    listOf(
+                                        SearchTab.PODCASTS to R.string.search_tab_podcasts,
+                                        SearchTab.ARTISTS to R.string.search_tab_artists,
+                                        SearchTab.ALBUMS to R.string.search_tab_albums,
+                                        SearchTab.PLAYLISTS to R.string.search_tab_playlists,
+                                        SearchTab.USERS to R.string.search_tab_users,
+                                    ).forEach { (tab, labelRes) ->
+                                        SearchBrowseChip(
+                                            label = stringResource(labelRes),
+                                            onClick = {
+                                                focusManager.clearFocus()
+                                                viewModel.setTab(tab)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         item(key = "explore_section") {
                             Column(
                                 modifier = Modifier
@@ -535,18 +583,12 @@ fun SearchScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     EXPLORE_GENRES.forEach { genre ->
-                                        AssistChip(
+                                        SearchBrowseChip(
+                                            label = genre,
                                             onClick = {
                                                 focusManager.clearFocus()
                                                 viewModel.executeSearch(genre)
                                             },
-                                            label = { Text(genre, style = MaterialTheme.typography.labelLarge) },
-                                            colors = AssistChipDefaults.assistChipColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                labelColor = MaterialTheme.colorScheme.onSurface,
-                                            ),
-                                            shape = RoundedCornerShape(12.dp),
-                                            border = null,
                                         )
                                     }
                                 }
@@ -1104,50 +1146,105 @@ private fun SearchResultRow(
 }
 
 @Composable
-private fun SearchFilterPills(
-    selectedTab: SearchTab,
-    onTabSelected: (SearchTab) -> Unit,
+private fun SearchBrowseChip(
+    label: String,
+    onClick: () -> Unit,
+) {
+    AssistChip(
+        onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        shape = RoundedCornerShape(12.dp),
+    )
+}
+
+@Composable
+private fun SearchSourceFilterPills(
+    selectedSource: SearchSource,
+    onSourceSelected: (SearchSource) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tabs = listOf(
-        SearchTab.TRACKS to R.string.search_tab_tracks,
-        SearchTab.LOCAL to R.string.search_tab_local,
-        SearchTab.PODCASTS to R.string.search_tab_podcasts,
-        SearchTab.ARTISTS to R.string.search_tab_artists,
-        SearchTab.ALBUMS to R.string.search_tab_albums,
-        SearchTab.PLAYLISTS to R.string.search_tab_playlists,
-        SearchTab.USERS to R.string.search_tab_users,
-    )
-    val colors = FilledTonalToggleButtonDefaults.filledTonalToggleButtonColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-        checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        SearchSource.TRACKS to "Tracks",
+        SearchSource.LOCAL to "Local",
+        SearchSource.MODULES to "Modules",
     )
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        tabs.forEachIndexed { index, (tab, labelRes) ->
-            val selected = selectedTab == tab
-            val shapes = when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+        tabs.forEachIndexed { index, (source, label) ->
+            val selected = selectedSource == source
+            val outerRadius = 50.dp
+            val innerRadius = 18.dp
+            val topStartTarget = when {
+                selected -> outerRadius
+                index == 0 -> outerRadius
+                else -> innerRadius
             }
-            FilledTonalToggleButton(
-                checked = selected,
-                onCheckedChange = { onTabSelected(tab) },
-                shapes = shapes,
-                colors = colors,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier.height(36.dp),
+            val bottomStartTarget = topStartTarget
+            val topEndTarget = when {
+                selected -> outerRadius
+                index == tabs.lastIndex -> outerRadius
+                else -> innerRadius
+            }
+            val bottomEndTarget = topEndTarget
+
+            val topStart by androidx.compose.animation.core.animateDpAsState(
+                targetValue = topStartTarget,
+                animationSpec = tween(durationMillis = 180),
+                label = "sourceTabTopStart",
+            )
+            val topEnd by androidx.compose.animation.core.animateDpAsState(
+                targetValue = topEndTarget,
+                animationSpec = tween(durationMillis = 180),
+                label = "sourceTabTopEnd",
+            )
+            val bottomEnd by androidx.compose.animation.core.animateDpAsState(
+                targetValue = bottomEndTarget,
+                animationSpec = tween(durationMillis = 180),
+                label = "sourceTabBottomEnd",
+            )
+            val bottomStart by androidx.compose.animation.core.animateDpAsState(
+                targetValue = bottomStartTarget,
+                animationSpec = tween(durationMillis = 180),
+                label = "sourceTabBottomStart",
+            )
+            val tabShape = RoundedCornerShape(
+                topStart = topStart,
+                topEnd = topEnd,
+                bottomEnd = bottomEnd,
+                bottomStart = bottomStart,
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(tabShape)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else Color.Transparent,
+                    )
+                    .selectable(
+                        selected = selected,
+                        onClick = { onSourceSelected(source) },
+                        role = androidx.compose.ui.semantics.Role.Tab,
+                    )
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = stringResource(labelRes),
+                    label,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     ),
