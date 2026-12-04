@@ -921,14 +921,10 @@ private fun LandscapeArtworkContent(
     }
     if (kineticLrc.isNotBlank()) {
         KineticLyricsPlayerOverlay(
-            player = player,
             lrc = kineticLrc,
             offsetMs = kineticLyricsOffsetMs,
             seed = kineticSeed,
             onShuffle = onShuffleKineticStyle,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
     // Static cover first, Canvas on top, handing over as the video fades in.
     var canvasCover by remember(canvas?.url) { mutableFloatStateOf(0f) }
     StaticArtworkHero(
