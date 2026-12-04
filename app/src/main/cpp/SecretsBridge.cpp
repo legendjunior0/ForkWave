@@ -219,14 +219,13 @@ static bool verifyCallerSignature(JNIEnv* env, jobject context, uint8_t outCertS
     if (env->ExceptionCheck()) { env->ExceptionClear(); return false; }
     if (!packageName) return false;
 
-    // Package allowlist: ForkWave test client, legacy LastWave client, and vivo Origin Island build.
+    // Package allowlist: standard client + vivo Origin Island build.
     const char* pkgChars = env->GetStringUTFChars(packageName, nullptr);
     const bool isBranchDevPackage = pkgChars &&
         strncmp(pkgChars, "legendjunior.forkwave.dev.", strlen("legendjunior.forkwave.dev.")) == 0 &&
         isDebuggable(env, context);
     bool pkgOk = pkgChars && (
         isBranchDevPackage ||
-        strcmp(pkgChars, "legendjunior.forkwave") == 0 ||
         strcmp(pkgChars, "com.lastwave.app") == 0 ||
         strcmp(pkgChars, "com.tencent.qqmusic") == 0
     );
