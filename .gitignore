@@ -36,6 +36,7 @@ local.properties
 *.keystore
 *.p12
 *.pem
+signing/*.b64
 
 # OS & Tooling
 .DS_Store
