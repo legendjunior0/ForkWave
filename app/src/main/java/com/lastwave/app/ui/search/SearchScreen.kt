@@ -360,11 +360,21 @@ fun SearchScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Modern Segmented Filter Pills
-                SearchFilterPills(
-                    selectedTab = state.tab,
-                    onTabSelected = viewModel::setTab,
+                // Source selector: the search target is separate from the media/category filters below.
+                SearchSourceFilterPills(
+                    selectedSource = state.source,
+                    onSourceSelected = viewModel::setSource,
+                    modifier = Modifier.padding(bottom = 6.dp),
                 )
+
+                                if (state.statusMessage != null) {
+                    Text(
+                        text = state.statusMessage.orEmpty(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 8.dp, end = 8.dp),
+                    )
+                }
             }
         }
 
@@ -505,6 +515,60 @@ fun SearchScreen(
                             }
                         }
 
+                        item(key = "browse_section") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(bottom = 12.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        "Browse",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    listOf(
+                                        SearchTab.ARTISTS to "Artists",
+                                        SearchTab.ALBUMS to "Albums",
+                                        SearchTab.PODCASTS to "Podcasts",
+                                        SearchTab.PLAYLISTS to "Playlists",
+                                        SearchTab.USERS to "Users",
+                                    ).forEach { (tab, label) ->
+                                        AssistChip(
+                                            onClick = { viewModel.setTab(tab) },
+                                            label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+                                            colors = AssistChipDefaults.assistChipColors(
+                                                containerColor = if (state.tab == tab)
+                                                    MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                labelColor = if (state.tab == tab)
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                else MaterialTheme.colorScheme.onSurface,
+                                            ),
+                                            modifier = Modifier.clip(RoundedCornerShape(12.dp)),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         item(key = "explore_section") {
                             Column(
                                 modifier = Modifier
@@ -545,8 +609,7 @@ fun SearchScreen(
                                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                                 labelColor = MaterialTheme.colorScheme.onSurface,
                                             ),
-                                            shape = RoundedCornerShape(12.dp),
-                                            border = null,
+                                            modifier = Modifier.clip(RoundedCornerShape(12.dp)),
                                         )
                                     }
                                 }
@@ -1104,50 +1167,38 @@ private fun SearchResultRow(
 }
 
 @Composable
-private fun SearchFilterPills(
-    selectedTab: SearchTab,
-    onTabSelected: (SearchTab) -> Unit,
+private fun SearchSourceFilterPills(
+    selectedSource: SearchSource,
+    onSourceSelected: (SearchSource) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tabs = listOf(
-        SearchTab.TRACKS to R.string.search_tab_tracks,
-        SearchTab.LOCAL to R.string.search_tab_local,
-        SearchTab.PODCASTS to R.string.search_tab_podcasts,
-        SearchTab.ARTISTS to R.string.search_tab_artists,
-        SearchTab.ALBUMS to R.string.search_tab_albums,
-        SearchTab.PLAYLISTS to R.string.search_tab_playlists,
-        SearchTab.USERS to R.string.search_tab_users,
-    )
-    val colors = FilledTonalToggleButtonDefaults.filledTonalToggleButtonColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-        checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        SearchSource.TRACKS to "Tracks",
+        SearchSource.LOCAL to "Local",
+        SearchSource.MODULES to "Modules",
     )
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        tabs.forEachIndexed { index, (tab, labelRes) ->
-            val selected = selectedTab == tab
-            val shapes = when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
+        tabs.forEach { (source, label) ->
+            val selected = selectedSource == source
             FilledTonalToggleButton(
                 checked = selected,
-                onCheckedChange = { onTabSelected(tab) },
-                shapes = shapes,
-                colors = colors,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier.height(36.dp),
+                onCheckedChange = { onSourceSelected(source) },
+                shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                colors = FilledTonalToggleButtonDefaults.filledTonalToggleButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    checkedContainerColor = MaterialTheme.colorScheme.primary,
+                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.weight(1f).height(36.dp),
             ) {
                 Text(
-                    text = stringResource(labelRes),
+                    label,
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     ),
