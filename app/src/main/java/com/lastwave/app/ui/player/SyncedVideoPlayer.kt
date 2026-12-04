@@ -2,7 +2,6 @@ package com.lastwave.app.ui.player
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.os.SystemClock
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
@@ -104,7 +103,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -336,6 +334,7 @@ fun SyncedCoverVideoPlayer(
     kineticSeed: Int = 1,
     onShuffleKineticStyle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    fullBleed: Boolean = false,
     fullBleed: Boolean = false,
     viewModel: SyncedVideoViewModel = hiltViewModel(),
 ) {
