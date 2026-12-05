@@ -188,4 +188,48 @@ class AddonLanguageMismatchTest {
             http.connectionPool.evictAll()
         }
     }
+    private fun startServerWithSearchSequence(primaryJson: String, broadJson: String): LoopbackHttpServer {
+        val responses = listOf(primaryJson, broadJson)
+        val requestIndex = java.util.concurrent.atomic.AtomicInteger()
+        return LoopbackHttpServer { socket ->
+            val index = requestIndex.getAndIncrement()
+            val streamJson = """{"url":"https://cdn.example.com/track.flac","format":"flac","codec":"flac","bitDepth":16,"sampleRate":44100}"""
+            val payload = responses.getOrNull(index) ?: streamJson
+            val bytes = payload.toByteArray()
+            LoopbackHttpServer.writeHeaders(socket, bytes.size)
+            socket.getOutputStream().write(bytes)
+            socket.getOutputStream().flush()
+        }
+    }
+
+    @Test
+    fun rejectsLanguageEditionFoundOnlyByBroadValidationQuery() = runBlocking {
+        val primaryJson = """
+            {"tracks":[
+                {"id":"501","title":"Arjan Vailly","artist":"Bhupinder Babbal","album":"ANIMAL","duration":180,"audioQuality":"LOSSLESS"}
+            ]}
+        """.trimIndent()
+        val broadJson = """
+            {"tracks":[
+                {"id":"502","title":"Arjan Vailly","artist":"Bhupinder Babbal","album":"ANIMAL (Telugu)","duration":180,"audioQuality":"LOSSLESS"}
+            ]}
+        """.trimIndent()
+        val server = startServerWithSearchSequence(primaryJson, broadJson)
+        val http = OkHttpClient()
+        try {
+            val api = createApi(server.url, http)
+            val resolved = api.resolveStream(
+                title = "Arjan Vailly",
+                artist = "Bhupinder Babbal",
+                expectedDurationSeconds = 180,
+                expectedAlbum = "ANIMAL",
+                preferredQuality = LosslessMusicApi.QUALITY_CD_LOSSLESS,
+            )
+            assertNull("A narrow first query must not hide the Telugu edition found by the broad validation query", resolved)
+        } finally {
+            server.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
 }
