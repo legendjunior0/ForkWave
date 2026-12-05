@@ -123,15 +123,18 @@ class ResonanceStatsClient @Inject constructor() {
         val topTracks = statsArray(tracksRoot, "tracks", "items", "data")?.toHomeTracks() ?: wrapped.optJSONArray("top_tracks")?.toHomeTracks() ?: rankTracks(recent)
         val topArtists = statsArray(artistsRoot, "artists", "items", "data")?.toHomeArtists() ?: wrapped.optJSONArray("top_artists")?.toHomeArtists() ?: rankArtists(recent)
         val topAlbums = statsArray(albumsRoot, "albums", "items", "data")?.toHomeAlbums() ?: wrapped.optJSONArray("top_albums")?.toHomeAlbums() ?: rankAlbums(recent)
-        val plays = data.optLong("total_plays", data.optLong("total_listens",
-            profile?.optLong("scrobble_count", recent.size.toLong()) ?: recent.size.toLong()))
+        val plays = data.optLong(
+            "total_plays",
+            data.optLong("total_listens", profile?.optLong("scrobble_count", recent.size.toLong()) ?: recent.size.toLong())
+        )
         val minutes = data.optLong("minutes", 0L)
         val stats = HomeStats(
             scrobbles = plays.coerceAtLeast(0L),
             trackCount = data.optLong("total_tracks", topTracks.size.toLong()).coerceAtLeast(0L),
             artistCount = data.optLong("total_artists", topArtists.size.toLong()).coerceAtLeast(0L),
             albumCount = data.optLong("total_albums", topAlbums.size.toLong()).coerceAtLeast(0L),
-            avatarUrl = profile?.optString("avatar")?.takeIf { it.startsWith("http") },
+            avatarUrl = sequenceOf(profile?.optString("avatar"), profile?.optString("avatar_url"))
+                .firstNotNullOfOrNull { it?.takeIf { url -> url.startsWith("http") } },
             knownListeningSeconds = (minutes * 60L).takeIf { it > 0L },
         )
         return ResonanceStats(stats, recent, topTracks, topArtists, topAlbums, username)
