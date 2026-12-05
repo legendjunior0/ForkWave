@@ -85,7 +85,7 @@ internal fun ScrobblerIntegrationCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconBadge(
-                    icon = when (service) { ExtraService.LISTENBRAINZ -> SettingsServiceGlyphs.ListenBrainz; ExtraService.RESONANCE -> Icons.Rounded.GraphicEq; else -> Icons.Rounded.Album },
+                    icon = when (service) { ExtraService.LISTENBRAINZ -> SettingsServiceGlyphs.ListenBrainz; ExtraService.RESONANCE -> Icons.Rounded.Album; else -> Icons.Rounded.Album },
                     container = MaterialTheme.colorScheme.primaryContainer,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
