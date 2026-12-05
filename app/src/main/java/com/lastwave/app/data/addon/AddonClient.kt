@@ -34,8 +34,11 @@ class AddonClient(
     private val protocol: String = AddonProtocol.LASTWAVE,
     private val addonSettings: List<AddonSetting> = emptyList(),
     private val pickedQuality: String? = null,
+    /** User-configured provider label used for playback provenance. */
+    configuredDisplayName: String = "",
 ) {
     val baseUrl: String = normalizeBase(rawBaseUrl)
+    val displayName: String = configuredDisplayName.trim().ifBlank { "HTTP Addon" }
     private val isBitChord: Boolean = AddonProtocol.normalize(protocol) == AddonProtocol.BITCHORD
 
     private val json = Json {
