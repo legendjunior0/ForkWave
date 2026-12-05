@@ -478,6 +478,7 @@ fun SettingsScreen(
     val isLastFmConnected by viewModel.isLastFmConnected.collectAsStateWithLifecycle()
     val listenBrainzAccount by viewModel.listenBrainzAccount.collectAsStateWithLifecycle()
     val libreFmAccount by viewModel.libreFmAccount.collectAsStateWithLifecycle()
+    val resonanceAccount by viewModel.resonanceAccount.collectAsStateWithLifecycle()
     val scrobblerConnections by viewModel.scrobblerConnections.collectAsStateWithLifecycle()
     val hasApiKey by viewModel.hasApiKey.collectAsStateWithLifecycle()
     val lastFmAuthUrl by viewModel.lastFmAuthUrl.collectAsStateWithLifecycle()
@@ -505,6 +506,7 @@ fun SettingsScreen(
         lastFmConnected = lastFmStatsReady,
         listenBrainzConnected = listenBrainzAccount.connected,
         libreFmConnected = libreFmAccount.connected,
+        resonanceConnected = resonanceAccount.connected,
     )
     var showQualityDialog by remember { mutableStateOf(false) }
     var editingCellularQuality by remember { mutableStateOf(false) }
@@ -2186,6 +2188,9 @@ fun SettingsScreen(
                                             com.lastwave.app.ui.home.HomeStatsSource.LIBREFM ->
                                                 if (libreFmAccount.user.isNotBlank()) "${activeStatsProvider.label} • ${libreFmAccount.user}"
                                                 else activeStatsProvider.label
+                                            com.lastwave.app.ui.home.HomeStatsSource.RESONANCE ->
+                                                if (resonanceAccount.user.isNotBlank()) "${activeStatsProvider.label} • ${resonanceAccount.user}"
+                                                else activeStatsProvider.label
                                         }
                                         SettingsActionCard(
                                             icon = Icons.Rounded.BarChart,
@@ -2764,6 +2769,8 @@ fun SettingsScreen(
             listenBrainzUsername = listenBrainzAccount.user,
             libreFmConnected = libreFmAccount.connected,
             libreFmUsername = libreFmAccount.user,
+            resonanceConnected = resonanceAccount.connected,
+            resonanceUsername = resonanceAccount.user,
             onSelect = { source ->
                 viewModel.setStatsProvider(source.name)
                 showStatsProviderDialog = false
