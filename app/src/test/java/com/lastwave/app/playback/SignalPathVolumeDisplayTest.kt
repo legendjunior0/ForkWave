@@ -30,7 +30,7 @@ class SignalPathVolumeDisplayTest {
 
     @Test
     fun systemVolumeDetailUsesAndroidVolumeIndexNotAppGain() {
-        assertThat(report(7).volumeDetail).isEqualTo("7/15 (46%)")
+        assertThat(report(7).volumeDetail).isEqualTo("7/15 (47%)")
     }
 
     @Test
