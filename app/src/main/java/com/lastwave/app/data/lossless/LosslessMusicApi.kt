@@ -48,6 +48,8 @@ data class LosslessAudioStream(
     val trackId: Long = 0,
     val durationSeconds: Int = 0,
     val audioCodecOverride: String? = null,
+    /** Exact configured addon that supplied this playable stream. */
+    val sourceName: String? = null,
 )
 
 data class BackendCredentials(
@@ -776,6 +778,7 @@ class LosslessMusicApi @Inject constructor(
             protocol = config?.protocol ?: AddonProtocol.LASTWAVE,
             addonSettings = config?.addonSettings.orEmpty(),
             pickedQuality = config?.pickedQuality,
+            configuredDisplayName = config?.name.orEmpty(),
         )
     }
 
@@ -1485,6 +1488,7 @@ class LosslessMusicApi @Inject constructor(
                     bitrateKbps = resolvedBitrateKbps,
                     trackId = candidate.id,
                     durationSeconds = candidate.duration,
+                    sourceName = addonClient.displayName,
                     audioCodecOverride = when {
                         isStreamAtmos -> "DOLBY ATMOS"
                         formatId == QUALITY_MP3_320 -> "320 kbps"
