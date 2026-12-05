@@ -941,6 +941,8 @@ class LosslessMusicApi @Inject constructor(
 
     private class AddonSearchPlan(
         val queries: List<String>,
+        /** Broad title-only lookup used to detect variants hidden by narrow artist queries. */
+        val ambiguityQuery: String,
         val qualityParam: String,
         val isAtmosPreferred: Boolean,
     )
@@ -989,7 +991,57 @@ class LosslessMusicApi @Inject constructor(
             QUALITY_DATA_SAVER -> "low"
             else -> "lossless"
         }
-        return AddonSearchPlan(queries, qualityParam, preferredQuality == QUALITY_DOLBY_ATMOS)
+        return AddonSearchPlan(
+            queries = queries,
+            ambiguityQuery = searchableTitle.trim(),
+            qualityParam = qualityParam,
+            isAtmosPreferred = preferredQuality == QUALITY_DOLBY_ATMOS,
+        )
+    }
+
+    /**
+     * Do not trust the first narrow result set to represent the whole catalogue.
+     * Search the primary query, a broad title-only query, and one distinct alternate
+     * reading. This catches same-title language/edition variants before selection
+     * while keeping network fan-out bounded.
+     */
+    private fun candidateSearchQueries(plan: AddonSearchPlan): List<String> {
+        val primary = plan.queries.firstOrNull()
+        val alternate = plan.queries.firstOrNull {
+            it != primary && !it.equals(plan.ambiguityQuery, ignoreCase = true)
+        }
+        return listOfNotNull(primary, plan.ambiguityQuery, alternate)
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+    }
+
+    private suspend fun searchAddonCandidates(
+        addonClient: AddonClient,
+        plan: AddonSearchPlan,
+        warmTarget: String? = null,
+    ): Result<List<AddonTrack>> {
+        val merged = LinkedHashMap<String, AddonTrack>()
+        for ((index, query) in candidateSearchQueries(plan).withIndex()) {
+            currentCoroutineContext().ensureActive()
+            val result = addonClient.search(
+                query = query,
+                quality = plan.qualityParam,
+                atmos = plan.isAtmosPreferred,
+                // Only the primary request may trigger the addon's own top-hit warm-up.
+                warmTarget = if (index == 0) warmTarget else null,
+            )
+            val error = result.exceptionOrNull()
+            if (error != null) {
+                val definitive = error.message?.contains("HTTP 429") == true || isNetworkException(error)
+                if (definitive) return Result.failure(error)
+                Log.w(TAG, "searchAddonCandidates: query failed (${error.message}); trying remaining evidence queries")
+                continue
+            }
+            result.getOrNull().orEmpty().forEach { track ->
+                if (track.id.isNotBlank()) merged.putIfAbsent(track.id, track)
+            }
+        }
+        return Result.success(merged.values.toList())
     }
 
     /** Search keys already warmed this process; bounded LRU. */
@@ -1015,7 +1067,8 @@ class LosslessMusicApi @Inject constructor(
         }
         hybridServer.prewarm()
         val plan = addonSearchPlan(title, artist, expectedAlbum, preferredQuality)
-        val query = plan.queries.firstOrNull() ?: return@withContext
+        val queries = candidateSearchQueries(plan)
+        if (queries.isEmpty()) return@withContext
         val targetSeconds = expectedDurationSeconds?.takeIf { it in 1..86400 }
         val warmTarget = targetSeconds
             ?.takeIf { title.trim().length <= 512 && artist.trim().length <= 512 }
@@ -1035,13 +1088,12 @@ class LosslessMusicApi @Inject constructor(
         for (creds in getAllEnabledCredentials()) {
             // Include the target duration so two versions with the same query
             // are warmed separately instead of the second being skipped.
-            val key = "${creds.baseUrl}|${plan.qualityParam}|${plan.isAtmosPreferred}|${targetSeconds ?: 0}|$query"
+            val key = "${creds.baseUrl}|${plan.qualityParam}|${plan.isAtmosPreferred}|${targetSeconds ?: 0}|${queries.joinToString("|")}"
             val fresh = synchronized(warmedSearchKeys) { warmedSearchKeys.put(key, Unit) == null }
             if (!fresh) continue
             val client = AddonClient(creds.baseUrl, resolutionClient, nativeSecrets = nativeSecrets)
             val result = try {
-                currentCoroutineContext().ensureActive()
-                client.search(query, plan.qualityParam, plan.isAtmosPreferred, warmTarget)
+                searchAddonCandidates(client, plan, warmTarget)
             } catch (cancelled: CancellationException) {
                 // An abandoned warm-up did not populate the server cache.
                 synchronized(warmedSearchKeys) { warmedSearchKeys.remove(key) }
@@ -1052,8 +1104,9 @@ class LosslessMusicApi @Inject constructor(
                 synchronized(warmedSearchKeys) { warmedSearchKeys.remove(key) }
                 continue
             }
-            // The server only pre-prepares its own #1 hit; ask it for the
-            // candidate and tier this app's matcher will actually stream first.
+            // Warm-up and real playback now choose from the same aggregated,
+            // identity-verified result set; the first narrow query cannot warm
+            // a different-language recording by accident.
             val first = firstStreamAttempt(
                 result.getOrNull().orEmpty(), title, artist, expectedDurationSeconds, expectedAlbum, plan,
             ) ?: continue
@@ -1122,16 +1175,23 @@ class LosslessMusicApi @Inject constructor(
             }
             .sortedWith(compareByDescending { it.second })
             .toList()
-        // Wrong-song guard: orderCandidates() later floats hi-res/Atmos
-        // entries to the front regardless of score, so a weak match (fuzzy
-        // title, uncredited artist, off duration) could be streamed ahead of
-        // the exact one. Keep only candidates near the best score.
+        // Candidate quality is considered only after identity verification. Keep
+        // a tighter score window so quality ordering cannot promote a weakly
+        // evidenced edition over the best-matching recording.
         val bestScore = scored.firstOrNull()?.second ?: return emptyList()
         val allScored = scored
             .map { it.first }
             .distinctBy { it.rawAddonId.ifBlank { it.id.toString() } }
-        val verified = scored
-            .filter { it.second >= bestScore - MATCH_SCORE_MARGIN }
+        val nearBest = scored.filter { it.second >= bestScore - MATCH_SCORE_MARGIN }
+        val peerSet = nearBest.filter { it.second >= bestScore - 75 }
+        val peerDurations = peerSet.map { it.first.duration }.filter { it > 0 }
+        if (peerDurations.size > 1 &&
+            (peerDurations.maxOrNull()!! - peerDurations.minOrNull()!!) > 6
+        ) {
+            Log.i(TAG, "verifiedCandidates: near-equal candidates disagree on recording length; refusing to guess '$title'")
+            return null
+        }
+        val verified = nearBest
             .map { it.first }
             .distinctBy { it.rawAddonId.ifBlank { it.id.toString() } }
         if (verified.isEmpty()) return emptyList()
@@ -1179,48 +1239,36 @@ class LosslessMusicApi @Inject constructor(
     ): LosslessAudioStream? {
         val addonClient = AddonClient(addonBaseUrl, resolutionClient, nativeSecrets = nativeSecrets)
         val plan = addonSearchPlan(title, artist, expectedAlbum, preferredQuality)
-        val queries = plan.queries
         val isAtmosPreferred = plan.isAtmosPreferred
         val qualityParam = plan.qualityParam
 
-        var candidates: List<TidalCandidateItem> = emptyList()
-        var candidatePositions: Map<String, Int> = emptyMap()
-        for (query in queries) {
-            currentCoroutineContext().ensureActive()
-            val searchResult = addonClient.search(query, qualityParam, isAtmosPreferred)
-            val searchError = searchResult.exceptionOrNull()
-            if (searchError != null) {
-                val isDefinitive = searchError.message?.contains("HTTP 429") == true ||
-                    isNetworkException(searchError)
-                if (isDefinitive) {
-                    Log.w(TAG, "resolveFromAddon: Addon unreachable/limited for query '$query' (${searchError.message}); falling back")
-                    if (noteFailures) noteBackendFailure()
-                    return null
-                }
-                Log.w(TAG, "resolveFromAddon: search error for query '$query' (${searchError.message}); trying next query")
-                continue
-            }
-            val tracks = searchResult.getOrNull() ?: continue
-            if (tracks.isEmpty()) continue
-
-            val gated = verifiedCandidates(tracks, title, artist, expectedDurationSeconds, expectedAlbum, isAtmosPreferred)
-            if (gated == null) {
-                // A narrower query could return just one of the languages and
-                // read as unambiguous; the answer is already "can't tell".
-                Log.i(TAG, "resolveFromAddon: '$title' exists in several languages and the request names none; staying on YouTube")
-                return null
-            }
-            if (gated.isNotEmpty()) {
-                candidates = gated
-                candidatePositions = tracks.mapIndexed { index, track -> track.id to index }.toMap()
-                break
-            }
-        }
-
-        if (candidates.isEmpty()) {
-            Log.w(TAG, "resolveFromAddon: No matching candidate found for '$title' by '$artist'")
+        val searchResult = searchAddonCandidates(addonClient, plan)
+        val searchError = searchResult.exceptionOrNull()
+        if (searchError != null) {
+            val isDefinitive = searchError.message?.contains("HTTP 429") == true ||
+                isNetworkException(searchError)
+            Log.w(TAG, "resolveFromAddon: candidate search failed (${searchError.message}); falling back")
+            if (isDefinitive && noteFailures) noteBackendFailure()
             return null
         }
+        val tracks = searchResult.getOrNull().orEmpty()
+        if (tracks.isEmpty()) {
+            Log.w(TAG, "resolveFromAddon: no candidates returned by bounded evidence queries for '$title' by '$artist'")
+            return null
+        }
+
+        val candidates = verifiedCandidates(
+            tracks, title, artist, expectedDurationSeconds, expectedAlbum, isAtmosPreferred,
+        )
+        if (candidates == null) {
+            Log.i(TAG, "resolveFromAddon: unresolved language/recording ambiguity for '$title'; staying on YouTube")
+            return null
+        }
+        if (candidates.isEmpty()) {
+            Log.w(TAG, "resolveFromAddon: no verified candidate found for '$title' by '$artist'")
+            return null
+        }
+        val candidatePositions = tracks.mapIndexed { index, track -> track.id to index }.toMap()
         currentCoroutineContext()[AddonTrackMatched]?.matched = true
 
         // Hi-res preference: hi-res-flagged masters first (stable — score
@@ -1529,7 +1577,8 @@ class LosslessMusicApi @Inject constructor(
             return null
         }
 
-        // 2. Title core matching
+        // 2. Title identity gate. Phonetic and fuzzy similarity can help discovery,
+        // but must never be sufficient to auto-play a catalogue entry.
         val isExactCore = wanted.core == got.core
         val isNormalizedCore = wanted.core.replace(" ", "") == got.core.replace(" ", "")
         val isPhoneticCore = foldTransliteration(wanted.core) == foldTransliteration(got.core)
@@ -1537,7 +1586,11 @@ class LosslessMusicApi @Inject constructor(
         val minLen = minOf(wanted.core.length, got.core.length)
         val isFuzzyCore = minLen >= 7 && coreDistance <= (if (minLen >= 14) 2 else 1)
 
-        if (!isExactCore && !isNormalizedCore && !isPhoneticCore && !isFuzzyCore) return null
+        if (!isExactCore && !isNormalizedCore) {
+            Log.d(TAG, "reject candidate id=${item.id}: title is not an exact/spacing-normalized identity " +
+                "(phonetic=$isPhoneticCore fuzzy=$isFuzzyCore distance=$coreDistance)")
+            return null
+        }
 
         // 3. Artist verification & exact-master duration tie-break
         val hasArtistMatch = isVerifiedArtistMatch(
@@ -1554,9 +1607,10 @@ class LosslessMusicApi @Inject constructor(
         val isLabel = isRecordLabel(matchArtist)
         val hasAlbumCtx = hasAlbumOrContextOverlap(wanted, got, expectedAlbum, item.albumTitle)
 
-        // When credits disagree (e.g. composer vs singer in regional music, or channel name like T-Series/Sony Music India):
-        // Allow ONLY IF exact title master matches duration to within <= 2 seconds AND (it is a label OR album/context matches)!
-        val creditDisagreeOverride = !hasArtistMatch && (isExactCore || isNormalizedCore || isPhoneticCore) &&
+        // Catalogue credits can be incomplete, but never waive title identity.
+        // A label/credit override is permitted only with exact title, independent
+        // album evidence, and a measured near-identical duration.
+        val creditDisagreeOverride = !hasArtistMatch && (isExactCore || isNormalizedCore) &&
             (isLabel || hasAlbumCtx) &&
             durationDifference != null && durationDifference <= 2
 
@@ -1579,12 +1633,14 @@ class LosslessMusicApi @Inject constructor(
             return null
         }
 
-        // 4. Duration ceiling
-        val maxDurationDifference = when {
-            hasArtistMatch && isExactCore -> 45
-            hasArtistMatch -> 35
-            else -> 2 // Credit disagree override strictly capped at 2 seconds
-        }
+        // 4. Duration confidence gate. A 30–45 second mismatch can be a different
+        // edit/master even when the title and artist are identical. Keep tolerance
+        // proportional for long recordings but cap it to a small absolute window.
+        val trustedDurationTolerance = expectedDurationSeconds
+            ?.takeIf { it in 1..86400 }
+            ?.let { (it * 0.025).toInt().coerceIn(6, 15) }
+            ?: 45
+        val maxDurationDifference = if (hasArtistMatch) trustedDurationTolerance else 2
         if (durationDifference != null && durationDifference > maxDurationDifference) {
             Log.d(TAG, "reject candidate id=${item.id}: duration ${item.duration}s vs expected ${expectedDurationSeconds}s (Δ${durationDifference}s > ${maxDurationDifference}s) for '$title'")
             return null
