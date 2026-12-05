@@ -448,7 +448,7 @@ class LosslessMusicApi @Inject constructor(
             Regex("""\s*(?:[,&/;·|]|\band\b|\bx\b|\bvs\.?\b|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)\s*""", RegexOption.IGNORE_CASE)
 
         /** Candidates scoring further than this below the best match are dropped. */
-        private const val MATCH_SCORE_MARGIN = 250
+        private const val MATCH_SCORE_MARGIN = 150
         // Only strip accents from Latin letters: stripping marks from kana
         // (dakuten), Hangul jamo or Indic vowel signs destroys the title and
         // made non-English songs normalize to blank, so they never matched a
