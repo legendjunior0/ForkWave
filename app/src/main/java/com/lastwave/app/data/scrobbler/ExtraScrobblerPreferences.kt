@@ -20,7 +20,8 @@ enum class ExtraService(
     serverName: String,
 ) {
     LISTENBRAINZ("ListenBrainz", "lw_lb_token", "lw_lb_user", "lw_lb_server"),
-    LIBREFM("Libre.fm", "lw_librefm_session", "lw_librefm_user", "lw_librefm_server");
+    LIBREFM("Libre.fm", "lw_librefm_session", "lw_librefm_user", "lw_librefm_server"),
+    RESONANCE("Resonance", "lw_resonance_token", "lw_resonance_user", "lw_resonance_server");
 
     internal val credentialKey = stringPreferencesKey(credentialName)
     internal val userKey = stringPreferencesKey(userName)
