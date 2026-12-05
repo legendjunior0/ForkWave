@@ -6131,6 +6131,8 @@ class MusicPlayer @Inject constructor(
          *  to heal stored rows that pinned the dead id. */
         val rematchedFromVideoId: String? = null,
         val userAgent: String? = null,
+        /** Provider that actually resolved the stream, not the search catalog. */
+        val sourceName: String? = null,
     )
 
     private fun isNetworkException(error: Throwable): Boolean {
@@ -6975,6 +6977,7 @@ class MusicPlayer @Inject constructor(
                 durationMs = saavn.durationSeconds?.takeIf { it > 0 }?.times(1_000L)
                     ?: track.durationMs
                     ?: findKnownDuration(track),
+                sourceName = "JioSaavn",
             )
         }
 
@@ -7234,6 +7237,7 @@ class MusicPlayer @Inject constructor(
             expiresAtEpochMs = addonUrlExpiryMs(stream.url)
                 ?: addonUrlExpiryMs(playUrl)
                 ?: (System.currentTimeMillis() + 2 * 60 * 60 * 1000L),
+            sourceName = stream.sourceName,
         )
     }
 
@@ -9604,7 +9608,8 @@ internal fun PlayableTrack.toMediaItem(resolved: MusicPlayer.ResolvedStream? = n
                         val d = durationMs ?: resolved?.durationMs
                         if (d != null && d > 0L) putLong("durationMs", d)
                         internalTrackId?.takeIf { it.isNotBlank() }?.let { putString("internalTrackId", it) }
-                        sourceName?.takeIf { it.isNotBlank() }?.let { putString("sourceName", it) }
+                        (resolved?.sourceName?.takeIf { it.isNotBlank() } ?: sourceName?.takeIf { it.isNotBlank() })
+                            ?.let { putString("sourceName", it) }
                         putString("mediaType", mediaType.name)
                         showId?.takeIf { it.isNotBlank() }?.let { putString("showId", it) }
                     }
@@ -9648,6 +9653,7 @@ internal fun com.lastwave.app.playback.resolve.StreamCache.toPlayerStream(): Mus
         durationMs = ytStream.durationMs?.takeIf { it > 0 },
         expiresAtEpochMs = ytStream.expiresAtEpochMs,
         userAgent = ytStream.userAgent,
+        sourceName = "YouTube Music",
     )
 }
 
