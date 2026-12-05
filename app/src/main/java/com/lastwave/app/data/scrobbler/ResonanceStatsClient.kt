@@ -98,7 +98,7 @@ class ResonanceStatsClient @Inject constructor() {
                     timestamp > 0L -> timestamp * 1000L
                     else -> 0L
                 }
-                val info = meta.optJSONObject("additional_info")
+                val info = additionalInfo
                 add(HomeTrack(
                     name = track,
                     artist = artist,
