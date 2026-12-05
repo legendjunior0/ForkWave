@@ -1183,12 +1183,14 @@ class LosslessMusicApi @Inject constructor(
             .map { it.first }
             .distinctBy { it.rawAddonId.ifBlank { it.id.toString() } }
         val nearBest = scored.filter { it.second >= bestScore - MATCH_SCORE_MARGIN }
-        val peerSet = nearBest.filter { it.second >= bestScore - 75 }
-        val peerDurations = peerSet.map { it.first.duration }.filter { it > 0 }
-        if (peerDurations.size > 1 &&
-            (peerDurations.maxOrNull()!! - peerDurations.minOrNull()!!) > 6
+        // Every candidate inside this window may later be promoted by the quality
+        // tier sorter, so every one must agree on recording length—not just the
+        // highest-scoring subset.
+        val selectableDurations = nearBest.map { it.first.duration }.filter { it > 0 }
+        if (selectableDurations.size > 1 &&
+            (selectableDurations.maxOrNull()!! - selectableDurations.minOrNull()!!) > 6
         ) {
-            Log.i(TAG, "verifiedCandidates: near-equal candidates disagree on recording length; refusing to guess '$title'")
+            Log.i(TAG, "verifiedCandidates: selectable candidates disagree on recording length; refusing to guess '$title'")
             return null
         }
         val verified = nearBest
