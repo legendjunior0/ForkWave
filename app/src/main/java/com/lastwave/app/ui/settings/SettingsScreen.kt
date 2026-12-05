@@ -317,7 +317,7 @@ enum class SettingsTab(
         subtitleRes = R.string.set_cat_audio_sub,
         title = "Audio",
         subtitle = "Streaming quality, Audio engine, Output & Loudness",
-        icon = Icons.Rounded.GraphicEq,
+        icon = Icons.Rounded.Album,
     ),
     APPEARANCE(
         titleRes = R.string.set_cat_appear,
@@ -832,7 +832,7 @@ fun SettingsScreen(
                                             position = position,
                                         )
                                         1 -> SettingsActionCard(
-                                            icon = Icons.Rounded.GraphicEq,
+                                            icon = Icons.Rounded.Album,
                                             iconContainer = MaterialTheme.colorScheme.primaryContainer,
                                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                                             title = stringResource(R.string.set_cat_audio),
@@ -2225,7 +2225,7 @@ fun SettingsScreen(
                                                 ScrobblerSettingsPage.LASTFM -> QualityGlyphs.LastFm
                                                 ScrobblerSettingsPage.LISTENBRAINZ -> SettingsServiceGlyphs.ListenBrainz
                                                 ScrobblerSettingsPage.LIBREFM -> Icons.Rounded.Album
-                                                ScrobblerSettingsPage.RESONANCE -> Icons.Rounded.GraphicEq
+                                                ScrobblerSettingsPage.RESONANCE -> Icons.Rounded.Album
                                             },
                                             iconContainer = MaterialTheme.colorScheme.primaryContainer,
                                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
