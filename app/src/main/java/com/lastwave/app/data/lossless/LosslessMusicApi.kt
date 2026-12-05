@@ -1529,7 +1529,10 @@ class LosslessMusicApi @Inject constructor(
             return null
         }
 
-        // 2. Title core matching
+        // 2. Title identity gate.
+        // Playback is intentionally stricter than discovery: a plausible fuzzy hit
+        // is not enough to replace the requested recording. A false negative simply
+        // falls through to YouTube; a false positive plays the wrong song.
         val isExactCore = wanted.core == got.core
         val isNormalizedCore = wanted.core.replace(" ", "") == got.core.replace(" ", "")
         val isPhoneticCore = foldTransliteration(wanted.core) == foldTransliteration(got.core)
@@ -1537,7 +1540,15 @@ class LosslessMusicApi @Inject constructor(
         val minLen = minOf(wanted.core.length, got.core.length)
         val isFuzzyCore = minLen >= 7 && coreDistance <= (if (minLen >= 14) 2 else 1)
 
-        if (!isExactCore && !isNormalizedCore && !isPhoneticCore && !isFuzzyCore) return null
+        // Only literal or spacing-normalized title identity is strong enough for
+        // automatic playback. Phonetic/fuzzy results remain useful for search UI,
+        // but must not silently become a different recording.
+        if (!isExactCore && !isNormalizedCore) {
+            Log.d(TAG, "reject candidate id=${item.id}: non-exact title identity " +
+                "phonetic=$isPhoneticCore fuzzy=$isFuzzyCore distance=$coreDistance " +
+                "wanted='${wanted.core}' got='${got.core}'")
+            return null
+        }
 
         // 3. Artist verification & exact-master duration tie-break
         val hasArtistMatch = isVerifiedArtistMatch(
