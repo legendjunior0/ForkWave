@@ -128,11 +128,11 @@ internal fun ScrobblerIntegrationCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (service != ExtraService.LISTENBRAINZ) {
+                if (!usesToken) {
                     OutlinedTextField(
                         value = user,
                         onValueChange = { user = it },
-                        label = { Text("Username") },
+                        label = { Text(stringResource(R.string.set_scrobbler_username)) },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -165,9 +165,11 @@ internal fun ScrobblerIntegrationCard(
                 ) { Text(stringResource(R.string.set_scrobbler_connect, service.displayName)) }
                 if (usesToken) {
                     TextButton(onClick = onOpenTokenPage) { Text(stringResource(R.string.set_scrobbler_get_token)) }
+                } else if (service == ExtraService.RESONANCE) {
+                    Text("Server is optional. Leave it blank to use the official Resonance service.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (usesToken && account.connected) {
+            if (service == ExtraService.LISTENBRAINZ && account.connected) {
                 ListenBrainzLocalHistory(account)
             }
             connection.error?.let {
