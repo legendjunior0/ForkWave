@@ -284,7 +284,7 @@ class ExtraStatsRepository @Inject constructor(
             topAlbums = result.topAlbums,
             username = result.username,
             totalPages = 1,
-            cursor = earliest?.div(1000L),
+            cursor = null,
         )
     }
 
@@ -298,8 +298,8 @@ class ExtraStatsRepository @Inject constructor(
         return ExtraStatsPage(
             tracks = tracks,
             page = page,
-            totalPages = if (tracks.size >= 200 && cursor != null) page + 1 else page,
-            cursor = cursor,
+            totalPages = page,
+            cursor = null,
             totalScrobbles = result.stats.scrobbles,
             albums = result.topAlbums,
         )
