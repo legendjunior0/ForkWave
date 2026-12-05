@@ -55,11 +55,22 @@ class ResonanceStatsClient @Inject constructor() {
             val wrapped = getJson(account, "/api/v1/users/$pathUser/wrapped?period=all")
             val recent = getJson(account, "/api/v1/users/$pathUser/listens?limit=200")
             val profile = runCatching { getJson(account, "/api/v1/users/$pathUser/profile") }.getOrNull()
-            mapResponse(account.user, wrapped, recent, profile)
+            val topArtists = runCatching { getJson(account, "/api/v1/users/$pathUser/stats/artists") }.getOrNull()
+            val topTracks = runCatching { getJson(account, "/api/v1/users/$pathUser/stats/tracks") }.getOrNull()
+            val topAlbums = runCatching { getJson(account, "/api/v1/users/$pathUser/stats/albums") }.getOrNull()
+            mapResponse(account.user, wrapped, recent, profile, topArtists, topTracks, topAlbums)
         }
     }
 
-    private fun mapResponse(username: String, wrapped: JSONObject, recentRoot: JSONObject, profile: JSONObject?): ResonanceStats {
+    private fun mapResponse(
+        username: String,
+        wrapped: JSONObject,
+        recentRoot: JSONObject,
+        profile: JSONObject?,
+        artistsRoot: JSONObject?,
+        tracksRoot: JSONObject?,
+        albumsRoot: JSONObject?,
+    ): ResonanceStats {
         val data = wrapped.optJSONObject("data") ?: wrapped.optJSONObject("wrapped") ?: wrapped
         val listens = recentRoot.optJSONArray("listens")
             ?: recentRoot.optJSONArray("items")
@@ -99,12 +110,9 @@ class ResonanceStatsClient @Inject constructor() {
             }
         }
 
-        val topTracks = (data.optJSONArray("top_tracks") ?: data.optJSONObject("top_tracks")?.optJSONArray("items"))
-            ?.toHomeTracks() ?: rankTracks(recent)
-        val topArtists = (data.optJSONArray("top_artists") ?: data.optJSONObject("top_artists")?.optJSONArray("items"))
-            ?.toHomeArtists() ?: rankArtists(recent)
-        val topAlbums = (data.optJSONArray("top_albums") ?: data.optJSONObject("top_albums")?.optJSONArray("items"))
-            ?.toHomeAlbums() ?: rankAlbums(recent)
+        val topTracks = statsArray(tracksRoot, "tracks", "items", "data")?.toHomeTracks() ?: wrapped.optJSONArray("top_tracks")?.toHomeTracks() ?: rankTracks(recent)
+        val topArtists = statsArray(artistsRoot, "artists", "items", "data")?.toHomeArtists() ?: wrapped.optJSONArray("top_artists")?.toHomeArtists() ?: rankArtists(recent)
+        val topAlbums = statsArray(albumsRoot, "albums", "items", "data")?.toHomeAlbums() ?: wrapped.optJSONArray("top_albums")?.toHomeAlbums() ?: rankAlbums(recent)
         val plays = data.optLong("total_plays", data.optLong("total_listens",
             profile?.optLong("scrobble_count", recent.size.toLong()) ?: recent.size.toLong()))
         val minutes = data.optLong("minutes", 0L)
@@ -117,6 +125,16 @@ class ResonanceStatsClient @Inject constructor() {
             knownListeningSeconds = (minutes * 60L).takeIf { it > 0L },
         )
         return ResonanceStats(stats, recent, topTracks, topArtists, topAlbums, username)
+    }
+
+    private fun statsArray(root: JSONObject?, vararg keys: String): JSONArray? {
+        if (root == null) return null
+        for (key in keys) {
+            root.optJSONArray(key)?.let { return it }
+            root.optJSONObject(key)?.optJSONArray("items")?.let { return it }
+            root.optJSONObject(key)?.optJSONArray("data")?.let { return it }
+        }
+        return null
     }
 
     private fun JSONArray.toHomeTracks(): List<HomeTrack> = buildList {
