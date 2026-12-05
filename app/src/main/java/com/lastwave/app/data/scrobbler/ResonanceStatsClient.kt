@@ -74,12 +74,14 @@ class ResonanceStatsClient @Inject constructor() {
         val data = wrapped.optJSONObject("data") ?: wrapped.optJSONObject("wrapped") ?: wrapped
         val listens = recentRoot.optJSONArray("listens")
             ?: recentRoot.optJSONArray("items")
+            ?: recentRoot.optJSONArray("data")
             ?: recentRoot.optJSONObject("data")?.optJSONArray("listens")
             ?: JSONArray()
         val recent = buildList {
             for (i in 0 until listens.length()) {
                 val row = listens.optJSONObject(i) ?: continue
                 val meta = row.optJSONObject("track_metadata") ?: row.optJSONObject("metadata") ?: row
+                val additionalInfo = meta.optJSONObject("additional_info")
                 val track = meta.optString("track_name", meta.optString("track", meta.optString("name")))
                     .takeIf { it.isNotBlank() && it != "null" } ?: continue
                 val artist = meta.optString("artist_name", meta.optString("artist")).cleanOrEmpty()
@@ -100,12 +102,20 @@ class ResonanceStatsClient @Inject constructor() {
                 add(HomeTrack(
                     name = track,
                     artist = artist,
-                    artworkUrl = meta.optString("artwork_url").takeIf { it.startsWith("http") }
-                        ?: meta.optString("cover_url").takeIf { it.startsWith("http") },
+                    artworkUrl = sequenceOf(
+                        meta.optString("artwork_url"),
+                        meta.optString("cover_url"),
+                        meta.optString("cover_art_url"),
+                        meta.optString("image"),
+                        additionalInfo?.optString("artwork_url"),
+                        additionalInfo?.optString("cover_url"),
+                    ).firstNotNullOfOrNull { it?.takeIf { url -> url.startsWith("http") } },
                     timestampMillis = timestampMs.takeIf { it > 0L },
                     playCount = 0,
                     album = album,
-                    durationMs = info?.optLong("duration_ms", 0L)?.coerceAtLeast(0L) ?: 0L,
+                    durationMs = info?.optLong("duration_ms", 0L)?.coerceAtLeast(0L)
+                        ?: additionalInfo?.optLong("duration_ms", 0L)?.coerceAtLeast(0L)
+                        ?: 0L,
                 ))
             }
         }
@@ -145,7 +155,8 @@ class ResonanceStatsClient @Inject constructor() {
             add(HomeTrack(
                 name = name,
                 artist = row.optString("artist_name", row.optString("artist")),
-                artworkUrl = row.optString("artwork_url").takeIf { it.startsWith("http") },
+                artworkUrl = sequenceOf(row.optString("artwork_url"), row.optString("cover_url"), row.optString("image"))
+                    .firstNotNullOfOrNull { it.takeIf { url -> url.startsWith("http") } },
                 timestampMillis = null,
                 playCount = row.optInt("listen_count", row.optInt("play_count")),
                 album = row.optString("release_name", row.optString("album")),
