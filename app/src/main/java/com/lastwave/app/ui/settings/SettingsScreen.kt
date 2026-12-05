@@ -410,6 +410,7 @@ internal val connectorSettingsTabs = listOf(SettingsTab.YOUTUBE, SettingsTab.SPO
 private enum class ScrobblerSettingsPage(val title: String, val service: ExtraService?) {
     LIBREFM("Libre.fm", ExtraService.LIBREFM),
     LISTENBRAINZ("ListenBrainz", ExtraService.LISTENBRAINZ),
+    RESONANCE("Resonance", ExtraService.RESONANCE),
     LASTFM("Last.fm", null),
 }
 
@@ -2213,6 +2214,7 @@ fun SettingsScreen(
                                         val account = when (page) {
                                             ScrobblerSettingsPage.LIBREFM -> libreFmAccount
                                             ScrobblerSettingsPage.LISTENBRAINZ -> listenBrainzAccount
+                                            ScrobblerSettingsPage.RESONANCE -> resonanceAccount
                                             ScrobblerSettingsPage.LASTFM -> null
                                         }
                                         val connected = account?.connected ?: isLastFmConnected
@@ -2223,6 +2225,7 @@ fun SettingsScreen(
                                                 ScrobblerSettingsPage.LASTFM -> QualityGlyphs.LastFm
                                                 ScrobblerSettingsPage.LISTENBRAINZ -> SettingsServiceGlyphs.ListenBrainz
                                                 ScrobblerSettingsPage.LIBREFM -> Icons.Rounded.Album
+                                                ScrobblerSettingsPage.RESONANCE -> Icons.Rounded.GraphicEq
                                             },
                                             iconContainer = MaterialTheme.colorScheme.primaryContainer,
                                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -2268,6 +2271,16 @@ fun SettingsScreen(
                                                     viewModel.showToast(context.getString(R.string.set_scrobbler_browser_error))
                                                 }
                                             },
+                                        )
+                                    }
+                                    ScrobblerSettingsPage.RESONANCE -> {
+                                        ScrobblerIntegrationCard(
+                                            service = ExtraService.RESONANCE,
+                                            account = resonanceAccount,
+                                            connection = scrobblerConnections[ExtraService.RESONANCE] ?: ScrobblerConnectionState(),
+                                            isHighlighted = highlightedSettingId == "resonance.connect",
+                                            onConnect = viewModel::connectResonance,
+                                            onDisconnect = { viewModel.disconnectScrobbler(ExtraService.RESONANCE) },
                                         )
                                     }
                                     ScrobblerSettingsPage.LASTFM -> {
