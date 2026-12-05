@@ -65,12 +65,13 @@ class ListeningStatsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(sessionPreferences.session, accounts.account(ExtraService.LISTENBRAINZ), accounts.account(ExtraService.LIBREFM)) { session, brainz, libre ->
+            combine(sessionPreferences.session, accounts.account(ExtraService.LISTENBRAINZ), accounts.account(ExtraService.LIBREFM), accounts.account(ExtraService.RESONANCE)) { session, brainz, libre, resonance ->
                 buildList {
                     add(HomeStatsOption(HomeStatsSource.LOCAL))
                     if (session.isAuthenticated && session.hasApiKey) add(HomeStatsOption(HomeStatsSource.LAST_FM, session.username))
                     if (brainz.connected) add(HomeStatsOption(HomeStatsSource.LISTENBRAINZ, brainz.user))
                     if (libre.connected) add(HomeStatsOption(HomeStatsSource.LIBREFM, libre.user))
+                    if (resonance.connected) add(HomeStatsOption(HomeStatsSource.RESONANCE, resonance.user))
                 } to brainz.connected
             }.collect { (options, brainzConnected) ->
                 val selected = _uiState.value.selectedSource.takeIf { source -> options.any { it.source == source } } ?: HomeStatsSource.LOCAL
