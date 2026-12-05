@@ -85,7 +85,7 @@ internal fun ScrobblerIntegrationCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconBadge(
-                    icon = if (service == ExtraService.LISTENBRAINZ) SettingsServiceGlyphs.ListenBrainz else Icons.Rounded.Album,
+                    icon = when (service) { ExtraService.LISTENBRAINZ -> SettingsServiceGlyphs.ListenBrainz; ExtraService.RESONANCE -> Icons.Rounded.GraphicEq; else -> Icons.Rounded.Album },
                     container = MaterialTheme.colorScheme.primaryContainer,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -120,15 +120,19 @@ internal fun ScrobblerIntegrationCard(
                 ExpressiveLoadingIndicator(message = stringResource(R.string.set_scrobbler_connecting, service.displayName))
             } else if (!account.connected) {
                 Text(
-                    stringResource(if (usesToken) R.string.set_scrobbler_lb_desc else R.string.set_scrobbler_lf_desc),
+                    when (service) {
+                        ExtraService.RESONANCE -> "Connect your Resonance account to use its listening history and statistics. Your password is only used to sign in; the session token is stored locally."
+                        ExtraService.LISTENBRAINZ -> stringResource(R.string.set_scrobbler_lb_desc)
+                        ExtraService.LIBREFM -> stringResource(R.string.set_scrobbler_lf_desc)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (!usesToken) {
+                if (service != ExtraService.LISTENBRAINZ) {
                     OutlinedTextField(
                         value = user,
                         onValueChange = { user = it },
-                        label = { Text(stringResource(R.string.set_scrobbler_username)) },
+                        label = { Text("Username") },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
