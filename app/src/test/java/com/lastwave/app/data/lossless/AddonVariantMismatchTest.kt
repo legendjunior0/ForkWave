@@ -111,4 +111,56 @@ class AddonVariantMismatchTest {
             http.connectionPool.evictAll()
         }
     }
+    @Test
+    fun rejectsNearMissTitlesInsteadOfPlayingTheWrongSong() = runBlocking {
+        val searchJson = """
+            {"tracks":[
+                {"id":"21","title":"Shape of Youu","artist":"Ed Sheeran","album":"÷","duration":233,"audioQuality":"LOSSLESS"}
+            ]}
+        """.trimIndent()
+        val server = startServer(searchJson)
+        val http = OkHttpClient()
+        try {
+            val api = createApi(server.url, http)
+            val resolved = api.resolveStream(
+                title = "Shape of You",
+                artist = "Ed Sheeran",
+                expectedDurationSeconds = 233,
+                expectedAlbum = "÷",
+                preferredQuality = LosslessMusicApi.QUALITY_CD_LOSSLESS,
+            )
+            assertNull("A typo-level title candidate must be rejected so playback can fall back to YouTube", resolved)
+        } finally {
+            server.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
+
+    @Test
+    fun acceptsExactTitleWhenSpacingDiffers() = runBlocking {
+        val searchJson = """
+            {"tracks":[
+                {"id":"22","title":"Shapeof You","artist":"Ed Sheeran","album":"÷","duration":233,"audioQuality":"LOSSLESS"}
+            ]}
+        """.trimIndent()
+        val server = startServer(searchJson)
+        val http = OkHttpClient()
+        try {
+            val api = createApi(server.url, http)
+            val resolved = api.resolveStream(
+                title = "Shape of You",
+                artist = "Ed Sheeran",
+                expectedDurationSeconds = 233,
+                expectedAlbum = "÷",
+                preferredQuality = LosslessMusicApi.QUALITY_CD_LOSSLESS,
+            )
+            assertNotNull("Spacing-only catalog differences should remain playable", resolved)
+            assertEquals(22L, resolved!!.trackId)
+        } finally {
+            server.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
 }
