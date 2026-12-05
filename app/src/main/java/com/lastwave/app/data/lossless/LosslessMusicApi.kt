@@ -1565,9 +1565,12 @@ class LosslessMusicApi @Inject constructor(
         val isLabel = isRecordLabel(matchArtist)
         val hasAlbumCtx = hasAlbumOrContextOverlap(wanted, got, expectedAlbum, item.albumTitle)
 
-        // When credits disagree (e.g. composer vs singer in regional music, or channel name like T-Series/Sony Music India):
-        // Allow ONLY IF exact title master matches duration to within <= 2 seconds AND (it is a label OR album/context matches)!
-        val creditDisagreeOverride = !hasArtistMatch && (isExactCore || isNormalizedCore || isPhoneticCore) &&
+        // Catalogue artist credits occasionally differ from the recording's displayed
+        // singer (especially soundtrack metadata and label-owned uploads). Permit that
+        // exception only for a literal title identity plus independent album/context
+        // evidence and a near-exact measured duration. A fuzzy/phonetic title is never
+        // sufficient evidence for automatic playback.
+        val creditDisagreeOverride = !hasArtistMatch && (isExactCore || isNormalizedCore) &&
             (isLabel || hasAlbumCtx) &&
             durationDifference != null && durationDifference <= 2
 
