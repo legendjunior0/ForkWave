@@ -615,15 +615,29 @@ private fun finishReport(
         else -> "System Volume"
     }
 
+    // This stage is labelled "System Volume", so report Android's stream
+    // volume index—not appVolume (a separate software gain/fade value).
+    // Android's volume curve is OEM-specific; do not fabricate a dB value
+    // from the linear index ratio.
     val volDetail = when {
-        i.usbExclusiveActive && i.exclusiveHardwareVolume -> "Hardware Volume • 0.0 dB"
-        i.appVolume == 1f -> "0.0 dB (Unity Gain)"
-        else -> {
-            val db = 20.0 * kotlin.math.log10(i.appVolume.toDouble().coerceAtLeast(0.0001))
-            String.format(java.util.Locale.ROOT, "%.1f dB (%.3fx)", db, i.appVolume)
+        i.usbExclusiveActive && i.exclusiveHardwareVolume -> "Hardware Volume • level controlled by DAC"
+        i.usbExclusiveActive -> {
+            val gain = i.appVolume.coerceIn(0f, 1f)
+            if (gain == 1f) "Software Volume • 0.0 dB (Unity Gain)"
+            else {
+                val db = 20.0 * kotlin.math.log10(gain.toDouble().coerceAtLeast(0.0001))
+                String.format(java.util.Locale.ROOT, "Software Volume • %.1f dB (%.3fx)", db, gain)
+            }
         }
+        i.systemVolumeFixed -> "Hardware-controlled volume • Android level unavailable"
+        i.systemVolumeMax > 0 -> {
+            val current = i.systemVolume.coerceIn(0, i.systemVolumeMax)
+            val percent = (current * 100.0 / i.systemVolumeMax).roundToInt()
+            if (current == 0) "$current/${i.systemVolumeMax} (Muted)"
+            else "$current/${i.systemVolumeMax} ($percent%)"
+        }
+        else -> "System volume unavailable"
     }
-
     val dspSum = if (i.dspBypassEnabled && !i.crossfadeMixing && i.speed == 1f) {
         "Float64/Float32 • No DSP"
     } else {
