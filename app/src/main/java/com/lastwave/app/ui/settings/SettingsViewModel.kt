@@ -31,6 +31,7 @@ import com.lastwave.app.data.scrobbler.ExtraScrobblerPreferences
 import com.lastwave.app.data.scrobbler.ExtraService
 import com.lastwave.app.data.scrobbler.LibreFmClient
 import com.lastwave.app.data.scrobbler.ListenBrainzClient
+import com.lastwave.app.data.scrobbler.ResonanceStatsClient
 import com.lastwave.app.data.scrobbler.ScrobblerAccount
 import com.lastwave.app.playback.MusicPlayer
 import com.lastwave.app.data.repository.ThemeUiState
@@ -119,6 +120,7 @@ class SettingsViewModel @Inject constructor(
     private val listenBrainzHistoryImport: com.lastwave.app.data.scrobbler.ListenBrainzHistoryImport,
     private val listenBrainzClient: ListenBrainzClient,
     private val libreFmClient: LibreFmClient,
+    private val resonanceStatsClient: ResonanceStatsClient,
     private val discordPresencePreferences: com.lastwave.app.presence.DiscordPresencePreferences,
     private val equalizerPreferences: com.lastwave.app.data.local.EqualizerPreferences,
     private val loudnessPrefs: com.lastwave.app.playback.LoudnessPrefs,
@@ -455,6 +457,11 @@ class SettingsViewModel @Inject constructor(
         .withSettingsFallback("Libre.fm account", ScrobblerAccount())
         .stateIn(viewModelScope, SettingsSharing, ScrobblerAccount())
 
+    val resonanceAccount: StateFlow<ScrobblerAccount> = extraScrobblerPreferences
+        .account(ExtraService.RESONANCE)
+        .withSettingsFallback("Resonance account", ScrobblerAccount())
+        .stateIn(viewModelScope, SettingsSharing, ScrobblerAccount())
+
     private val _scrobblerConnections = MutableStateFlow<Map<ExtraService, ScrobblerConnectionState>>(emptyMap())
     val scrobblerConnections = _scrobblerConnections.asStateFlow()
     private val scrobblerActionJobs = mutableMapOf<ExtraService, Job>()
@@ -467,12 +474,15 @@ class SettingsViewModel @Inject constructor(
         libreFmClient.connect(user, password, server)
     }
 
+    fun connectResonance(user: String, password: String, server: String) = runScrobblerAction(ExtraService.RESONANCE) {
+        val account = resonanceStatsClient.login(user, password, server)
+        extraScrobblerPreferences.save(ExtraService.RESONANCE, ScrobblerAccount(account.credential, account.user, account.server))
+        null
+    }
+
     fun disconnectScrobbler(service: ExtraService) = runScrobblerAction(service) {
         extraScrobblerPreferences.clear(service)
-        val expected = when (service) {
-            ExtraService.LISTENBRAINZ -> "LISTENBRAINZ"
-            ExtraService.LIBREFM -> "LIBREFM"
-        }
+        val expected = service.name
         if (misc.value.statsProvider == expected) {
             settingsPreferences.setStatsProvider(null)
         }
