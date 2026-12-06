@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.sp
 import com.lastwave.app.data.lyrics.LyricLine
 import com.lastwave.app.data.lyrics.LyricSyllable
 import com.lastwave.app.playback.PlaybackProgressState
-import com.lastwave.app.ui.theme.lyricsUnifiedFontFamily
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import com.lastwave.app.ui.player.aether.AetherConstellations

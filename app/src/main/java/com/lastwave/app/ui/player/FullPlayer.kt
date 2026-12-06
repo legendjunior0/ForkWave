@@ -1406,10 +1406,10 @@ internal fun FullPlayer(
                         }
                     },
                     label = "playerTabContent",
-                ) {
+                ) { tab ->
                     CompositionLocalProvider(
                         LocalConstellationCameraState provides constellationCameraState,
-                    ) { tab ->
+                    ) {
                     Box(Modifier.padding(bottom = if (tab == FullPlayerTab.QUEUE) 0.dp else tabBottomInset)) {
                     when (tab) {
                         FullPlayerTab.LYRICS -> {
