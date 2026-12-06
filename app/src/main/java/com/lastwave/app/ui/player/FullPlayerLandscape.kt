@@ -299,6 +299,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import com.lastwave.app.ui.common.ExpressiveInlineLoadingIndicator
 import com.lastwave.app.ui.common.ExpressiveMotion
+import com.lastwave.app.ui.support.SupportPromptArtwork
 import com.lastwave.app.ui.common.PlaylistCover
 import com.lastwave.app.ui.common.TrackContextMenuSheet
 import com.lastwave.app.ui.common.TrackMenuCapabilities
@@ -344,12 +345,17 @@ internal fun FullPlayerLandscape(
     state: MusicPlayerState,
     player: MusicPlayer,
     progressState: StateFlow<PlaybackProgressState>?,
+    lyricsState: LyricsUiState = LyricsUiState.Idle,
+    lyricsOffsetMs: Long = 0L,
+    nowPlayingMiniLyricsEnabled: Boolean = false,
     seekbarStyle: SeekbarStyle = SeekbarStyle.DEFAULT,
+    nowPlayingDesign: com.lastwave.app.data.local.NowPlayingDesign = com.lastwave.app.data.local.NowPlayingDesign.CLASSIC,
     wavySeekbarEnabled: Boolean = (seekbarStyle == SeekbarStyle.WAVY),
     showSleeveCanvas: Boolean,
     canvas: com.lastwave.app.data.canvas.CanvasArtwork?,
     /** Off = framed sleeve in the left pane, like the single-column layout. */
     canvasFullBleed: Boolean = true,
+    hideArtwork: Boolean = false,
     ambientColor: Color,
     ambientCompanion: Color,
     ambientDeep: Color,
@@ -365,19 +371,22 @@ internal fun FullPlayerLandscape(
     onOpenSignalPath: () -> Unit = {},
     autoMixUi: AutoMixPopupState,
     onOpenAudioControls: () -> Unit = {},
-    showAutoEqInVolumePanel: Boolean = true,
     isVideoActive: Boolean = false,
     onCloseVideo: () -> Unit = {},
     onEnterFullscreen: () -> Unit = {},
     resolvedArtworkUrl: String? = null,
 ) {
+    val playerForeground = LocalPlayerForeground.current
     val windowActive = rememberPlayerWindowActive()
 
     Row(
         modifier = Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LandscapeArtworkPane(
+        SupportPromptArtwork(Modifier.weight(1f).fillMaxHeight(), accent = ambientColor) {
+        if (hideArtwork) {
+            Spacer(Modifier.fillMaxSize())
+        } else LandscapeArtworkPane(
             track = track,
             state = state,
             player = player,
@@ -390,18 +399,38 @@ internal fun FullPlayerLandscape(
             isVideoActive = isVideoActive,
             onCloseVideo = onCloseVideo,
             onEnterFullscreen = onEnterFullscreen,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxSize(),
         )
+        }
 
         // Right Column: Controls & Metadata
         Column(
             modifier = Modifier
                 .weight(1.15f)
                 .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
                 .padding(start = 12.dp, end = 32.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            val resolvedProgressState = progressState ?: player.progressState
+
+            NowPlayingMiniLyrics(
+                enabled = nowPlayingMiniLyricsEnabled,
+                trackKey = lyricsTrackKey(track),
+                lyricsState = lyricsState,
+                progressState = resolvedProgressState,
+                isPlaying = state.isPlaying,
+                lyricsOffsetMs = lyricsOffsetMs,
+                onOpenFullLyrics = { onTabChange(FullPlayerTab.LYRICS) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+            )
+            if (nowPlayingMiniLyricsEnabled) {
+                Spacer(Modifier.height(6.dp))
+            }
+
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -415,7 +444,7 @@ internal fun FullPlayerLandscape(
                             letterSpacing = (-0.35).sp,
                             fontWeight = FontWeight.ExtraBold,
                         ),
-                        color = Color.White,
+                        color = playerForeground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -439,7 +468,7 @@ internal fun FullPlayerLandscape(
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Medium,
                                 ),
-                                color = Color.White.copy(alpha = 0.72f),
+                                color = playerForeground.copy(alpha = 0.72f),
                                 maxLines = 1,
                                 modifier = Modifier
                                     .clickable(
@@ -455,7 +484,7 @@ internal fun FullPlayerLandscape(
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.Normal,
                                     ),
-                                    color = Color.White.copy(alpha = 0.50f),
+                                    color = playerForeground.copy(alpha = 0.50f),
                                     maxLines = 1,
                                 )
                             }
@@ -486,8 +515,8 @@ internal fun FullPlayerLandscape(
                         onClick = hapticClick { onTabChange(FullPlayerTab.LYRICS) },
                         interactionSource = lyricsInteraction,
                         shape = CircleShape,
-                        color = liquidGlassContainerColor(Color.White.copy(alpha = 0.14f)),
-                        contentColor = Color.White.copy(alpha = 0.90f),
+                        color = liquidGlassContainerColor(playerForeground.copy(alpha = 0.14f)),
+                        contentColor = playerForeground.copy(alpha = 0.90f),
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         modifier = Modifier
@@ -508,10 +537,10 @@ internal fun FullPlayerLandscape(
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(if (nowPlayingMiniLyricsEnabled) 12.dp else 18.dp))
 
             SeekBar(
-                progressState = progressState ?: player.progressState,
+                progressState = resolvedProgressState,
                 isPlaying = state.isPlaying,
                 trackKey = track.videoId ?: "${track.artist}|${track.title}",
                 seekbarStyle = seekbarStyle,
@@ -537,11 +566,11 @@ internal fun FullPlayerLandscape(
                 onClick = onOpenSignalPath,
                 modifier = Modifier.offset(y = (-2).dp),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(if (nowPlayingMiniLyricsEnabled) 10.dp else 14.dp))
 
-            MainControls(state, player, isTranslucent = LocalLiquidGlass.current)
+            MainControls(state, player, isTranslucent = LocalLiquidGlass.current, design = nowPlayingDesign)
 
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(if (nowPlayingMiniLyricsEnabled) 16.dp else 26.dp))
 
             PlayerUtilityControls(
                 state = state,
