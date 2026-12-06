@@ -1534,7 +1534,10 @@ class LosslessMusicApi @Inject constructor(
             return null
         }
 
-        // 2. Title core matching
+        // 2. Title identity gate.
+        // Playback is intentionally stricter than discovery: a plausible fuzzy hit
+        // is not enough to replace the requested recording. A false negative simply
+        // falls through to YouTube; a false positive plays the wrong song.
         val isExactCore = wanted.core == got.core
         val isNormalizedCore = wanted.core.replace(" ", "") == got.core.replace(" ", "")
         val isPhoneticCore = foldTransliteration(wanted.core) == foldTransliteration(got.core)
@@ -1542,7 +1545,15 @@ class LosslessMusicApi @Inject constructor(
         val minLen = minOf(wanted.core.length, got.core.length)
         val isFuzzyCore = minLen >= 7 && coreDistance <= (if (minLen >= 14) 2 else 1)
 
-        if (!isExactCore && !isNormalizedCore && !isPhoneticCore && !isFuzzyCore) return null
+        // Only literal or spacing-normalized title identity is strong enough for
+        // automatic playback. Phonetic/fuzzy results remain useful for search UI,
+        // but must not silently become a different recording.
+        if (!isExactCore && !isNormalizedCore) {
+            Log.d(TAG, "reject candidate id=${item.id}: non-exact title identity " +
+                "phonetic=$isPhoneticCore fuzzy=$isFuzzyCore distance=$coreDistance " +
+                "wanted='${wanted.core}' got='${got.core}'")
+            return null
+        }
 
         // 3. Artist verification & exact-master duration tie-break
         val hasArtistMatch = isVerifiedArtistMatch(
@@ -1559,9 +1570,12 @@ class LosslessMusicApi @Inject constructor(
         val isLabel = isRecordLabel(matchArtist)
         val hasAlbumCtx = hasAlbumOrContextOverlap(wanted, got, expectedAlbum, item.albumTitle)
 
-        // When credits disagree (e.g. composer vs singer in regional music, or channel name like T-Series/Sony Music India):
-        // Allow ONLY IF exact title master matches duration to within <= 2 seconds AND (it is a label OR album/context matches)!
-        val creditDisagreeOverride = !hasArtistMatch && (isExactCore || isNormalizedCore || isPhoneticCore) &&
+        // Catalogue artist credits occasionally differ from the recording's displayed
+        // singer (especially soundtrack metadata and label-owned uploads). Permit that
+        // exception only for a literal title identity plus independent album/context
+        // evidence and a near-exact measured duration. A fuzzy/phonetic title is never
+        // sufficient evidence for automatic playback.
+        val creditDisagreeOverride = !hasArtistMatch && (isExactCore || isNormalizedCore) &&
             (isLabel || hasAlbumCtx) &&
             durationDifference != null && durationDifference <= 2
 
