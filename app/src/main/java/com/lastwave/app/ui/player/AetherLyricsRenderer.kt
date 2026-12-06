@@ -54,7 +54,7 @@ internal fun AetherLyricsRenderer(
     isPlaying: Boolean,
     lyricsStyle: LyricsStyle,
     lyricsOffsetMs: Long,
-    lyricsFont: LyricsFont = LyricsFont.KALAM,
+    lyricsFont: AetherLyricsFont = AetherLyricsFont.KALAM,
     lyricsCustomFontPath: String? = null,
     fontScale: Float = 1f,
     renderScale: Float = 1f,
@@ -65,7 +65,7 @@ internal fun AetherLyricsRenderer(
     darkBackground: Boolean = false,
 ) {
     val sceneFontScale = (fontScale * renderScale).coerceIn(0.7f, 1.6f)
-    val lyricsTypeface = rememberLyricsTypeface(lyricsFont, lyricsCustomFontPath)
+    val lyricsTypeface = rememberAetherLyricsTypeface(lyricsFont, lyricsCustomFontPath)
     val lyricsFontFamily = remember(lyricsTypeface) { FontFamily(lyricsTypeface) }
     val constellationCameraState = LocalConstellationCameraState.current
         ?: remember { ConstellationCameraState() }
@@ -189,11 +189,11 @@ private fun includeBackingSyllables(line: LyricLine): LyricLine {
 
 
 /** Bundled handwriting face for the AETHER scene renderers. */
-internal enum class LyricsFont { KALAM }
+internal enum class AetherLyricsFont { KALAM }
 
 @Composable
-internal fun rememberLyricsTypeface(
-    font: LyricsFont,
+internal fun rememberAetherLyricsTypeface(
+    font: AetherLyricsFont,
     customFontPath: String? = null,
 ): Typeface {
     val context = LocalContext.current
