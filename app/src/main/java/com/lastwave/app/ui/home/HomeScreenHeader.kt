@@ -59,7 +59,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import com.lastwave.app.playback.toPlayableTrack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -146,6 +145,7 @@ internal fun HeaderRow(
     isViewingFriend: Boolean,
     onClick: () -> Unit,
     viewModel: HomeViewModel,
+    friendsEnabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
@@ -154,6 +154,8 @@ internal fun HeaderRow(
     ) {
         Surface(
             onClick = onClick,
+            enabled = friendsEnabled,
+            modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
             shape = BadgePillShape,
             color = if (isViewingFriend) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -166,6 +168,8 @@ internal fun HeaderRow(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isViewingFriend) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (isViewingFriend) {
                     Spacer(Modifier.width(6.dp))
@@ -190,7 +194,17 @@ internal fun LiveListenTimer(viewModel: HomeViewModel) {
     val listenElapsedSeconds = if (LocalAmbientAnimationsActive.current) {
         viewModel.listenElapsedSeconds.collectAsStateWithLifecycle().value
     } else 0
-    val totalSeconds = (uiState.stats?.timerBaseSeconds ?: 0) + listenElapsedSeconds.toLong()
+    val stats = uiState.stats
+    val estimatedFromScrobbles = (stats?.scrobbles ?: 0L) * 210L
+    val baseSeconds = when {
+        stats == null -> 0L
+        (stats.knownListeningSeconds ?: 0L) > 0L &&
+            (stats.scrobbles <= 0L || (stats.knownListeningSeconds ?: 0L) >= estimatedFromScrobbles / 2L) ->
+            stats.knownListeningSeconds!!
+        stats.scrobbles > 0L -> estimatedFromScrobbles
+        else -> stats.timerBaseSeconds
+    }
+    val totalSeconds = baseSeconds + listenElapsedSeconds.toLong()
     val isPlaying = uiState.nowPlaying != null
 
     Surface(
@@ -246,6 +260,9 @@ fun ProfileAvatar(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
 ) {
+    val profileImageViewModel: ProfileImageViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    val customImage by profileImageViewModel.image.collectAsStateWithLifecycle()
+    val image = customImage ?: avatarUrl
     Box(
         modifier = modifier
             .combinedClickable(onClick = onClick)
@@ -258,9 +275,9 @@ fun ProfileAvatar(
             color = MaterialTheme.colorScheme.primaryContainer,
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (!avatarUrl.isNullOrBlank()) {
+            if (!image.isNullOrBlank()) {
                 SubcomposeAsyncImage(
-                    model = avatarUrl,
+                    model = image,
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxSize()

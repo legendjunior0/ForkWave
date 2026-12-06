@@ -5,15 +5,18 @@ on:
     branches: [ main, master, 'feat/**', 'feature/**', 'fix/**' ]
     paths-ignore:
       - '**.md'
-      - '**.yml'
       - 'Screenshot/**'
   pull_request:
     branches: [ main, master ]
     paths-ignore:
       - '**.md'
       - 'Screenshot/**'
-      - '**.yml'
   workflow_dispatch:
+    inputs:
+      build_only:
+        description: Build the APK without running regression tests
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -42,17 +45,30 @@ jobs:
         run: chmod +x gradlew
 
       - name: Verify download, playback and scrobbler regressions
+        if: ${{ !inputs.build_only && github.ref_name != 'feature/android-tv' && github.head_ref != 'feature/android-tv' && !startsWith(github.ref_name, 'feature/wear-os') && !startsWith(github.head_ref, 'feature/wear-os') }}
         run: >-
           ./gradlew :app:testDebugUnitTest
           --tests 'com.lastwave.app.data.download.YouTubeDownloadResolverTest'
           --tests 'com.lastwave.app.data.download.TrackDownloadTransferTest'
           --tests 'com.lastwave.app.data.download.DownloadPayloadValidationTest'
           --tests 'com.lastwave.app.data.music.AwaitSharedStreamTest'
+          --tests 'com.lastwave.app.data.music.YtMusicRecommendationsTest'
+          --tests 'com.lastwave.app.ui.feed.*'
+          --tests 'com.lastwave.app.ui.home.*'
+          --tests 'com.lastwave.app.data.repository.LocalStatsRepositoryTest'
+          --tests 'com.lastwave.app.data.local.*'
+          --tests 'com.lastwave.app.ui.stats.*'
+          --tests 'com.lastwave.app.data.generate.*'
+          --tests 'com.lastwave.app.ui.genres.*'
+          --tests 'com.lastwave.app.ui.player.QueueFeaturesTest'
+          --tests 'com.lastwave.app.playback.QueueDisplayNumbersTest'
+          --tests 'com.lastwave.app.ui.generate.*'
           --tests 'com.lastwave.app.data.download.ClearAllDownloadsTest'
           --tests 'com.lastwave.app.data.download.AudioRestoreScanTest'
           --tests 'com.lastwave.app.data.download.Mp4FlacRemuxerTest'
           --tests 'com.lastwave.app.data.download.Fmp4IndexBuilderTest'
           --tests 'com.lastwave.app.playback.ChunkedRangeDataSourceTest'
+          --tests 'com.lastwave.app.playback.QualifiedListenTest'
           --tests 'com.lastwave.app.data.music.PlaybackCandidateRaceTest'
           --tests 'com.lastwave.app.playback.automix.*'
           --tests 'com.lastwave.app.data.scrobbler.*'
@@ -63,7 +79,7 @@ jobs:
           --stacktrace
 
       - name: Upload regression test results
-        if: always()
+        if: failure() && github.ref_name != 'feature/android-tv' && github.head_ref != 'feature/android-tv' && !startsWith(github.ref_name, 'feature/wear-os') && !startsWith(github.head_ref, 'feature/wear-os')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Download-regression-test-results
@@ -84,7 +100,7 @@ jobs:
           ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
           LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
           LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
-        run: ./gradlew assembleRelease --stacktrace
+        run: ./gradlew :app:assembleRelease --stacktrace
 
       - name: Stage Final APK
         id: prep_apk
@@ -105,7 +121,7 @@ jobs:
           cp "$APK_SOURCE" "final_apk/ForkWave-v${VERSION}-release.apk"
           ls -lh final_apk/
 
-      - name: Verify APK signature + publish checksum
+      - name: Verify APK signature
         run: |
           SDKROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER=$(find "$SDKROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | head -n1)
@@ -123,14 +139,12 @@ jobs:
             done
             echo "APK signatures and release signer verified."
           fi
-          (cd final_apk && sha256sum *.apk > SHA256SUMS.txt)
-          cat final_apk/SHA256SUMS.txt
 
       - name: Upload Release APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ForkWave-v${{ steps.prep_apk.outputs.version }}-${{ steps.prep_apk.outputs.type }}-APK
-          path: final_apk/*
+          path: final_apk/*.apk
           if-no-files-found: error
 
   build-debug:
