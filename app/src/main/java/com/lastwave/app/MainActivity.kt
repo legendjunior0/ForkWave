@@ -11,8 +11,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.splashscreen.SplashScreenViewProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -62,6 +65,8 @@ open class MainShellActivity : androidx.fragment.app.FragmentActivity() {
 
     @Inject
     lateinit var musicPlayer: dagger.Lazy<com.lastwave.app.playback.MusicPlayer>
+
+    private var launchSplash by mutableStateOf<SplashScreenViewProvider?>(null)
 
     private val audioPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
         if (isGranted) {
@@ -119,17 +124,15 @@ open class MainShellActivity : androidx.fragment.app.FragmentActivity() {
             handlePlaybackIntent(intent)
             handleNavigationIntent(intent)
         }
-        runCatching {
-            splashScreen?.setOnExitAnimationListener { provider ->
-                runCatching {
-                    // Compose owns the logo motion; a second exit animation would overlap it.
-                    provider.remove()
-                }.onFailure {
-                    android.util.Log.w(STARTUP_TAG, "Splash exit animation skipped", it)
-                    runCatching { provider.remove() }
+        if (savedInstanceState == null) {
+            runCatching {
+                splashScreen?.setOnExitAnimationListener { provider ->
+                    launchSplash = provider
                 }
+            }.onFailure {
+                android.util.Log.w(STARTUP_TAG, "Splash exit listener unavailable", it)
             }
-        }.onFailure { android.util.Log.w(STARTUP_TAG, "Splash exit listener unavailable", it) }
+        }
         runCatching {
             enableEdgeToEdge(
                 statusBarStyle = androidx.activity.SystemBarStyle.auto(
@@ -209,7 +212,7 @@ open class MainShellActivity : androidx.fragment.app.FragmentActivity() {
                         LocalArtworkCellular provides artworkCellular,
                     ) {
                         LaunchBrandHost(
-                            isLoading = currentRoute == null || currentRoute == Screen.Splash.route,
+                            splash = launchSplash,
                             hasHeader = currentRoute == Screen.MainShell.route,
                         ) {
                             PlayerHost(
