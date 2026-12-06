@@ -454,7 +454,7 @@ class LosslessMusicApi @Inject constructor(
          * not a catalogue: only a configured JioSaavn addon receives these
          * collision rules. Other providers retain their own matching behavior.
          */
-        private fun isJioSaavnAddon(configuredNameOrUrl: String): Boolean {
+        internal fun isJioSaavnAddon(configuredNameOrUrl: String): Boolean {
             val normalized = configuredNameOrUrl.lowercase(Locale.ROOT)
                 .replace(Regex("""[^a-z0-9]+"""), "")
             return normalized.contains("jiosaavn") ||
