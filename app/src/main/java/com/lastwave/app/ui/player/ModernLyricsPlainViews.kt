@@ -178,6 +178,7 @@ internal fun ModernPlainLyricsView(
         return
     }
     val playerForeground = LocalPlayerForeground.current
+    val selectedLyricsFontFamily = rememberLyricsFontFamily()
     val haptic = LocalHapticFeedback.current
     val isRtl = remember(plainLyrics) { isRtlText(plainLyrics) }
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
