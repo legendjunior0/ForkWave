@@ -613,9 +613,14 @@ internal fun MiniPlayer(
             ) {
                 Column(
                     modifier = if (edgeToEdge) {
-                        Modifier.windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-                        )
+                        Modifier
+                            .windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+                            )
+                            // Keep the progress rail and card controls clear of gesture-nav
+                            // overlays on edge-to-edge devices (safe inset alone is tight
+                            // on some OEMs when the glass surface extends behind system UI).
+                            .padding(bottom = 10.dp)
                     } else {
                         Modifier
                     },
