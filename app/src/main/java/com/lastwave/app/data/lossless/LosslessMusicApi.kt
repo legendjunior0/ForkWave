@@ -53,6 +53,7 @@ data class BackendCredentials(
     val baseUrl: String = "",
     val apiKey: String = "",
     val isAddon: Boolean = false,
+    val addonName: String = "",
 )
 
 /** URI or inline MPD extracted from `/trackManifests`. */
@@ -448,6 +449,19 @@ class LosslessMusicApi @Inject constructor(
             Regex("""\s*(?:[,&/;·|]|\band\b|\bx\b|\bvs\.?\b|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)\s*""", RegexOption.IGNORE_CASE)
 
         /** Candidates scoring further than this below the best match are dropped. */
+        /**
+         * Provider-specific strict disambiguation. HTTP addons share a protocol,
+         * not a catalogue: only a configured JioSaavn addon receives these
+         * collision rules. Other providers retain their own matching behavior.
+         */
+        private fun isJioSaavnAddon(configuredNameOrUrl: String): Boolean {
+            val normalized = configuredNameOrUrl.lowercase(Locale.ROOT)
+                .replace(Regex("""[^a-z0-9]+"""), "")
+            return normalized.contains("jiosaavn") ||
+                normalized.contains("saavn") ||
+                normalized.contains("jio") && normalized.contains("saavn")
+        }
+
         private const val MATCH_SCORE_MARGIN = 150
         // Only strip accents from Latin letters: stripping marks from kana
         // (dakuten), Hangul jamo or Indic vowel signs destroys the title and
@@ -762,7 +776,7 @@ class LosslessMusicApi @Inject constructor(
 
     suspend fun getAllEnabledCredentials(): List<BackendCredentials> =
         settingsPreferences.settings.first().enabledHttpAddons.map {
-            BackendCredentials(baseUrl = AddonClient.normalizeBase(it.url), apiKey = "addon", isAddon = true)
+            BackendCredentials(baseUrl = AddonClient.normalizeBase(it.url), apiKey = "addon", isAddon = true, addonName = it.name)
         }
 
     suspend fun getCredentials(): BackendCredentials? = withContext(Dispatchers.IO) {
@@ -823,6 +837,7 @@ class LosslessMusicApi @Inject constructor(
                     expectedAlbum = expectedAlbum,
                     preferredQuality = preferredQuality,
                     addonBaseUrl = allCreds.first().baseUrl,
+                    addonName = allCreds.first().addonName,
                     excludedUrls = excludedUrls,
                     isDownload = isDownload,
                 )
@@ -872,6 +887,7 @@ class LosslessMusicApi @Inject constructor(
                             expectedAlbum = expectedAlbum,
                             preferredQuality = preferredQuality,
                             addonBaseUrl = creds.baseUrl,
+                            addonName = creds.addonName,
                             excludedUrls = excludedUrls,
                             isDownload = isDownload,
                             noteFailures = false,
@@ -1141,6 +1157,7 @@ class LosslessMusicApi @Inject constructor(
         expectedDurationSeconds: Int?,
         expectedAlbum: String?,
         isAtmosPreferred: Boolean,
+        isJioSaavnProvider: Boolean = false,
     ): List<TidalCandidateItem>? {
         val scored = tracks.asSequence()
             .map { track ->
@@ -1197,6 +1214,46 @@ class LosslessMusicApi @Inject constructor(
             .map { it.first }
             .distinctBy { it.rawAddonId.ifBlank { it.id.toString() } }
         if (verified.isEmpty()) return emptyList()
+
+        if (isJioSaavnProvider) {
+            // Same-title catalog collisions often have identical artist credits.
+            // Do not choose between distinct recordings merely because the
+            // search API returned one first. Require duration corroboration and,
+            // when the source supplies an album, album identity corroboration.
+            val expectedDuration = expectedDurationSeconds?.takeIf { it > 0 }
+            val durationMatched = expectedDuration?.let { sourceDuration ->
+                verified.filter { it.duration > 0 && kotlin.math.abs(it.duration - sourceDuration) <= 8 }
+            }.orEmpty()
+            if (expectedDuration != null && verified.any { it.duration > 0 } && durationMatched.isEmpty()) {
+                Log.i(TAG, "verifiedCandidates: JioSaavn candidates conflict with source duration; refusing '$title'")
+                return null
+            }
+            val sourceAlbum = expectedAlbum?.takeIf { it.isNotBlank() }
+            if (sourceAlbum != null && verified.size > 1) {
+                val normalizedAlbum = normalizeText(sourceAlbum)
+                val albumMatched = verified.filter {
+                    val album = normalizeText(it.albumTitle)
+                    album.isNotBlank() && (album == normalizedAlbum ||
+                        album.contains(normalizedAlbum) || normalizedAlbum.contains(album))
+                }
+                if (albumMatched.isEmpty()) {
+                    Log.i(TAG, "verifiedCandidates: JioSaavn same-title collision lacks album corroboration; refusing '$title'")
+                    return null
+                }
+            }
+            if (durationMatched.size == 1) {
+                return gateAmbiguousLanguage(durationMatched, allScored, title, expectedAlbum)
+            }
+            if (durationMatched.size > 1) {
+                val distinctRecordings = durationMatched.map {
+                    normalizeText(it.albumTitle) to normalizeText(it.title)
+                }.distinct()
+                if (distinctRecordings.size > 1 && sourceAlbum.isNullOrBlank()) {
+                    Log.i(TAG, "verifiedCandidates: JioSaavn multiple recordings remain plausible; refusing '$title'")
+                    return null
+                }
+            }
+        }
         return gateAmbiguousLanguage(verified, allScored, title, expectedAlbum)
     }
 
@@ -1235,6 +1292,7 @@ class LosslessMusicApi @Inject constructor(
         expectedAlbum: String?,
         preferredQuality: Int,
         addonBaseUrl: String,
+        addonName: String = "",
         excludedUrls: Set<String>,
         isDownload: Boolean = false,
         noteFailures: Boolean = true,
@@ -1261,6 +1319,7 @@ class LosslessMusicApi @Inject constructor(
 
         val candidates = verifiedCandidates(
             tracks, title, artist, expectedDurationSeconds, expectedAlbum, isAtmosPreferred,
+            isJioSaavnProvider = isJioSaavnAddon(addonName),
         )
         if (candidates == null) {
             Log.i(TAG, "resolveFromAddon: unresolved language/recording ambiguity for '$title'; staying on YouTube")
