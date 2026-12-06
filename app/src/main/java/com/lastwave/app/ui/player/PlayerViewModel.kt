@@ -514,13 +514,17 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             combine(
                 player.chromeState.map { it.current }.distinctUntilChanged(),
-                settingsPreferences.settings.map { it.canvasEnabled to it.canvasOverCellular }.distinctUntilChanged(),
-            ) { track, (enabled, cellular) -> Triple(track, enabled, cellular) }.collect { (track, enabled, cellular) ->
-                val key = track?.let { "${it.videoId ?: ""}|${it.artist}|${it.title}|$enabled|$cellular" }
+                settingsPreferences.settings.map { Triple(it.canvasEnabled, it.canvasOverCellular, it.canvasDisabledTrackKeys) }.distinctUntilChanged(),
+            ) { track, (enabled, cellular, disabledKeys) -> track to Triple(enabled, cellular, disabledKeys) }
+                .collect { (track, values) ->
+                val (enabled, cellular, disabledKeys) = values
+                val trackKey = track?.let(::spotifyCanvasTrackKey)
+                val trackEnabled = enabled && (trackKey == null || trackKey !in disabledKeys)
+                val key = track?.let { "${it.videoId ?: ""}|${it.artist}|${it.title}|$trackEnabled|$cellular" }
                 if (key != currentCanvasTrackKey) {
                     currentCanvasTrackKey = key
                     canvasJob?.cancel()
-                    if (track != null && enabled && track.mediaType != com.lastwave.app.playback.MediaType.PODCAST_EPISODE) {
+                    if (track != null && trackEnabled && track.mediaType != com.lastwave.app.playback.MediaType.PODCAST_EPISODE) {
                         _canvasState.value = canvasRepository.cached(track)
                         canvasJob = viewModelScope.launch {
                             waitUntilAudible(track)
@@ -567,6 +571,11 @@ class PlayerViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    fun setSpotifyCanvasForTrack(track: PlayableTrack, enabled: Boolean) {
+        val key = spotifyCanvasTrackKey(track)
+        viewModelScope.launch { settingsPreferences.setCanvasDisabledForTrack(key, disabled = !enabled) }
     }
 
     private suspend fun refreshCustomPlaylists() {
@@ -940,4 +949,8 @@ class PlayerViewModel @Inject constructor(
             }
         }
     }
+
+internal fun spotifyCanvasTrackKey(track: PlayableTrack): String =
+    track.videoId?.takeIf { it.isNotBlank() } ?: "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}"
+
 }
