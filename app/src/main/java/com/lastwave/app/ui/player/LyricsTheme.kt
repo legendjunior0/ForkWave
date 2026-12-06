@@ -184,7 +184,9 @@ enum class LyricsStyle(val id: String, val displayName: String) {
     WAVE("default", "Wave"),
     OLD("old", "Old"),
     FLOW("flow", "Flow"),
-    HALO("halo", "Hello");
+    HALO("halo", "Hello"),
+    CONSTELLATIONS("constellations", "Constellations"),
+    HANDWRITING("handwriting", "Handwriting");
 
     companion object {
         fun fromId(id: String?): LyricsStyle =
