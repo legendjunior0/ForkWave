@@ -96,20 +96,13 @@ jobs:
             VERSION="5.0.0"
           fi
           APK_TYPE="release"
-          if [ -f "app/build/outputs/apk/release/app-release-signed.apk" ]; then
-            APK_SOURCE="app/build/outputs/apk/release/app-release-signed.apk"
-          elif [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
-            APK_SOURCE="app/build/outputs/apk/release/app-release.apk"
-          else
-            APK_TYPE="debug"
-            APK_SOURCE="app/build/outputs/apk/debug/app-debug.apk"
-          fi
-          test -f "$APK_SOURCE" || { echo "::error::No APK artifact was produced."; exit 1; }
+          APK_SOURCE="app/build/outputs/apk/release/app-release-signed.apk"
+          test -f "$APK_SOURCE" || { echo "::error::Release APK must be signed with the configured stable ForkWave key."; exit 1; }
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "type=$APK_TYPE" >> "$GITHUB_OUTPUT"
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "Building stable-signed $APK_TYPE APK for ForkWave v$VERSION"
-          cp "$APK_SOURCE" "final_apk/LastWave-v${VERSION}-${APK_TYPE}.apk"
+          echo "Building signed ForkWave v$VERSION"
+          cp "$APK_SOURCE" "final_apk/ForkWave-v${VERSION}-release.apk"
           ls -lh final_apk/
 
       - name: Verify APK signature + publish checksum
@@ -117,13 +110,18 @@ jobs:
           SDKROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER=$(find "$SDKROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | head -n1)
           if [ -z "$APKSIGNER" ]; then
-            echo "::warning::apksigner not found under $SDKROOT, skipping signature verification"
+            echo "::error::apksigner not found under $SDKROOT"; exit 1
           else
+            test -n "$EXPECTED_CERT_SHA256" || { echo "::error::Set EXPECTED_CERT_SHA256 to the persistent ForkWave release certificate SHA-256."; exit 1; }
+            EXPECTED_CERT_SHA256=$(echo "$EXPECTED_CERT_SHA256" | tr 'A-F' 'a-f')
             for apk in final_apk/*.apk; do
               echo "Verifying $apk ..."
-              "$APKSIGNER" verify --print-certs "$apk" > /dev/null || { echo "::error::APK failed signature verification: $apk"; exit 1; }
+              SIGNER=$("$APKSIGNER" verify --print-certs "$apk")
+              CERT_SHA=$(echo "$SIGNER" | grep -i 'certificate SHA-256 digest' | head -n1 | awk '{print $NF}' | tr 'A-F' 'a-f')
+              test -n "$CERT_SHA" || { echo "::error::Could not read signer certificate for $apk"; exit 1; }
+              test "$CERT_SHA" = "$EXPECTED_CERT_SHA256" || { echo "::error::Unexpected signer certificate for $apk"; exit 1; }
             done
-            echo "All APK signatures valid."
+            echo "APK signatures and release signer verified."
           fi
           (cd final_apk && sha256sum *.apk > SHA256SUMS.txt)
           cat final_apk/SHA256SUMS.txt
@@ -131,6 +129,6 @@ jobs:
       - name: Upload Release APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: LastWave-v${{ steps.prep_apk.outputs.version }}-${{ steps.prep_apk.outputs.type }}-APK
+          name: ForkWave-v${{ steps.prep_apk.outputs.version }}-${{ steps.prep_apk.outputs.type }}-APK
           path: final_apk/*
           if-no-files-found: error
