@@ -501,10 +501,11 @@ class PlayerViewModel @Inject constructor(
                 player.chromeState.map { it.current }.distinctUntilChanged(),
                 settingsPreferences.settings.map { it.wordByWordLyrics }.distinctUntilChanged(),
             ) { track, wordByWord -> track to wordByWord }.collect { (track, wordByWord) ->
-                val key = track?.let { "${it.videoId ?: ""}|${it.artist}|${it.title}|$wordByWord" }
+                val songKey = track?.let(::lyricsTrackKey)
+                val key = songKey?.let { "$it|$wordByWord" }
                 if (key != currentTrackLyricsKey) {
                     // Only the last field (word-by-word) differs on a same-song refresh.
-                    val songChanged = key?.substringBeforeLast('|') != currentTrackLyricsKey?.substringBeforeLast('|')
+                    val songChanged = songKey != currentTrackLyricsKey?.substringBeforeLast('|')
                     currentTrackLyricsKey = key
                     spotLyricsOverride = Pair(null, emptySet())
                     probeLyricsJob?.cancel()
@@ -761,8 +762,12 @@ class PlayerViewModel @Inject constructor(
             val same = if (!wanted.videoId.isNullOrBlank() || !current?.videoId.isNullOrBlank()) {
                 !wanted.videoId.isNullOrBlank() && wanted.videoId == current?.videoId
             } else {
-                current != null && current.title.equals(wanted.title, ignoreCase = true) &&
-                    current.artist.equals(wanted.artist, ignoreCase = true)
+                val wantedLocal = com.lastwave.app.data.generate.LocalAudioFormats.importedPathOrNull(wanted.playbackUrl)
+                val currentLocal = com.lastwave.app.data.generate.LocalAudioFormats.importedPathOrNull(current?.playbackUrl)
+                current != null &&
+                    current.title.equals(wanted.title, ignoreCase = true) &&
+                    current.artist.equals(wanted.artist, ignoreCase = true) &&
+                    (wantedLocal == null || currentLocal == null || wantedLocal == currentLocal)
             }
             if (!same) return
         }
@@ -801,9 +806,10 @@ class PlayerViewModel @Inject constructor(
                 } else result.lines.filterNot {
                     com.lastwave.app.data.lyrics.LyricsSanitizer.shouldSuppress(it.text)
                 }
+                val resolvedTrack = wanted ?: player.state.value.current
                 if (result.isSynced && !result.isInstrumental) {
                     // The OriginOS music card shows the same lyrics as this screen.
-                    (wanted ?: player.state.value.current)?.let {
+                    resolvedTrack?.let {
                         com.lastwave.app.playback.OriginOsMusicCard.publishPlayerLyrics(it, lines)
                     }
                 }
@@ -814,6 +820,7 @@ class PlayerViewModel @Inject constructor(
                     plainLyrics = com.lastwave.app.data.lyrics.LyricsSanitizer.sanitizePlain(result.plainLyrics),
                     isInstrumental = result.isInstrumental,
                     source = result.source,
+                    trackKey = resolvedTrack?.let(::lyricsTrackKey),
                 )
             }
             is LyricsResult.Empty -> {

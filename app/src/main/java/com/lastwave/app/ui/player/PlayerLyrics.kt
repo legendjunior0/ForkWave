@@ -27,16 +27,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,6 +97,7 @@ internal class PlayerLyricsUiState(private val scope: CoroutineScope, private va
     var fontScale by mutableFloatStateOf(1f)
     var lines by mutableStateOf<List<LyricLine>?>(null)
         private set
+    var shareRequestLineIndex by mutableStateOf<Int?>(null)
     private var trackKey = ""
     private var targetLanguage = ""
     private var job: Job? = null
@@ -194,6 +196,7 @@ internal fun PlayerInlineLyrics(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     accentColor: Color = MaterialTheme.colorScheme.primary,
+    onLongClickShare: ((Int) -> Unit)? = null,
 ) {
     val track = state.current ?: return
     val selectedLyricsFontFamily = rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
@@ -209,7 +212,6 @@ internal fun PlayerInlineLyrics(
             subReveal.animateTo(1f, tween(LYRIC_SUBLINE_OPEN_MS, easing = FastOutSlowInEasing))
         }
     }
-    val progressInitial = PlaybackProgressState(positionMs = state.positionMs, durationMs = state.durationMs)
     LyricsStateContent(
         lyricsState = lyricsState,
         signature = rememberLyricsSignature(track, lyricsState, accentColor),
@@ -354,6 +356,13 @@ internal fun PlayerLyricsActions(
     var showOptions by remember { mutableStateOf(false) }
     var showSource by rememberSaveable { mutableStateOf(false) }
     var showShare by rememberSaveable { mutableStateOf(false) }
+    var shareLineIndex by rememberSaveable { mutableIntStateOf(-1) }
+    LaunchedEffect(ui.shareRequestLineIndex) {
+        val req = ui.shareRequestLineIndex ?: return@LaunchedEffect
+        shareLineIndex = req
+        showShare = true
+        ui.shareRequestLineIndex = null
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         LyricsGlassButton(Icons.Rounded.Fullscreen, "Fullscreen lyrics", onOpenFullLyrics)
         Spacer(Modifier.width(10.dp))
@@ -368,7 +377,10 @@ internal fun PlayerLyricsActions(
             canShareLyrics = lyricsState is LyricsUiState.Success &&
                 !lyricsState.isInstrumental &&
                 (lyricsState.lines.any { it.text.isNotBlank() } || !lyricsState.plainLyrics.isNullOrBlank()),
-            onShareLyrics = { showShare = true },
+            onShareLyrics = {
+                shareLineIndex = -1
+                showShare = true
+            },
             lyricsFontScale = ui.fontScale,
             onLyricsFontScaleChange = {
                 ui.fontScale = it
@@ -409,20 +421,33 @@ internal fun PlayerLyricsActions(
         // A share session keeps the song and line it opened with while playback moves on.
         val snapshot = remember {
             val lines = (lyricsState as? LyricsUiState.Success)?.lines.orEmpty()
+            val activeIndex = when {
+                shareLineIndex >= 0 -> shareLineIndex
+                lines.isNotEmpty() -> activeLineIndex(lines, progressState.value.positionMs + lyricsOffsetMs)
+                else -> -1
+            }
             buildLyricsSnapshot(
                 lyricsState,
                 TrackInfo(track.title, track.artist, track.artworkUrl, resolvedArtworkUrl),
-                if (lines.isNotEmpty()) activeLineIndex(lines, progressState.value.positionMs + lyricsOffsetMs) else -1,
+                activeIndex,
             )
         }
         if (snapshot != null) {
-            ShareLyricsDialog(snapshot = snapshot, onDismiss = { showShare = false }, primaryColor = primaryColor)
+            ShareLyricsDialog(
+                snapshot = snapshot,
+                onDismiss = {
+                    showShare = false
+                    shareLineIndex = -1
+                },
+                primaryColor = primaryColor,
+            )
         }
     }
 }
 
 @Composable
 private fun LyricsGlassButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+    val playerForeground = LocalPlayerForeground.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -441,8 +466,8 @@ private fun LyricsGlassButton(icon: ImageVector, contentDescription: String, onC
             }
             .clip(CircleShape)
             .liquidGlassChrome(CircleShape, LocalLiquidGlass.current, LiquidGlassPreset.FloatingControls, interactionSource = interaction)
-            .background(liquidGlassContainerColor(Color.White.copy(alpha = 0.14f))),
+            .background(liquidGlassContainerColor(playerForeground.copy(alpha = 0.14f))),
     ) {
-        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(24.dp), tint = Color.White.copy(alpha = 0.90f))
+        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(24.dp), tint = playerForeground.copy(alpha = 0.90f))
     }
 }
