@@ -30,6 +30,8 @@ import com.lastwave.app.ui.theme.lyricsUnifiedFontFamily
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import com.lastwave.app.ui.player.aether.AetherConstellations
+import com.lastwave.app.ui.player.aether.ConstellationCameraState
+import com.lastwave.app.ui.player.aether.LocalConstellationCameraState
 import com.lastwave.app.ui.player.aetherline.ContinuousLine
 import com.lastwave.app.ui.player.aetherline.LineScript
 
@@ -58,6 +60,8 @@ internal fun AetherLyricsRenderer(
 ) {
     val lyricsTypeface = rememberLyricsTypeface(lyricsFont, lyricsCustomFontPath)
     val lyricsFontFamily = remember(lyricsTypeface) { FontFamily(lyricsTypeface) }
+    val constellationCameraState = LocalConstellationCameraState.current
+        ?: remember { ConstellationCameraState() }
     val position = remember { mutableLongStateOf(progressFlow.value.positionMs + lyricsOffsetMs) }
     LaunchedEffect(progressFlow, lyricsOffsetMs) {
         progressFlow.collect { progress ->
@@ -96,6 +100,8 @@ internal fun AetherLyricsRenderer(
         when (lyricsStyle) {
             LyricsStyle.CONSTELLATIONS -> AetherConstellations(
                 lines = displayLines,
+                sceneKey = trackKey,
+                cameraState = constellationCameraState,
                 position = positionState,
                 playing = isPlaying,
                 darkBackground = darkBackground,
