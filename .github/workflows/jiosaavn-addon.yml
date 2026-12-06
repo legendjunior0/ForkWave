@@ -1,0 +1,44 @@
+name: JioSaavn HTTP addon checks
+
+on:
+  push:
+    branches:
+      - exp/jiosaavn-http-addon-upstream
+    paths:
+      - "jiosaavn-addon/**"
+      - ".github/workflows/jiosaavn-addon.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "jiosaavn-addon/**"
+      - ".github/workflows/jiosaavn-addon.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-addon:
+    name: Type-check and test external addon
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: jiosaavn-addon
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install addon dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check addon
+        run: npm run build
+
+      - name: Run addon tests
+        run: npm test
