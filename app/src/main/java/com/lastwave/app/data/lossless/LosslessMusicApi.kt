@@ -1221,6 +1221,7 @@ class LosslessMusicApi @Inject constructor(
             // search API returned one first. Require duration corroboration and,
             // when the source supplies an album, album identity corroboration.
             val expectedDuration = expectedDurationSeconds?.takeIf { it > 0 }
+            var jioCandidates = verified
             val durationMatched = expectedDuration?.let { sourceDuration ->
                 verified.filter { it.duration > 0 && kotlin.math.abs(it.duration - sourceDuration) <= 8 }
             }.orEmpty()
@@ -1228,10 +1229,12 @@ class LosslessMusicApi @Inject constructor(
                 Log.i(TAG, "verifiedCandidates: JioSaavn candidates conflict with source duration; refusing '$title'")
                 return null
             }
+            if (durationMatched.isNotEmpty()) jioCandidates = durationMatched
+
             val sourceAlbum = expectedAlbum?.takeIf { it.isNotBlank() }
-            if (sourceAlbum != null && verified.size > 1) {
+            if (sourceAlbum != null && jioCandidates.size > 1) {
                 val normalizedAlbum = normalizeText(sourceAlbum)
-                val albumMatched = verified.filter {
+                val albumMatched = jioCandidates.filter {
                     val album = normalizeText(it.albumTitle)
                     album.isNotBlank() && (album == normalizedAlbum ||
                         album.contains(normalizedAlbum) || normalizedAlbum.contains(album))
@@ -1240,19 +1243,18 @@ class LosslessMusicApi @Inject constructor(
                     Log.i(TAG, "verifiedCandidates: JioSaavn same-title collision lacks album corroboration; refusing '$title'")
                     return null
                 }
+                jioCandidates = albumMatched
             }
-            if (durationMatched.size == 1) {
-                return gateAmbiguousLanguage(durationMatched, allScored, title, expectedAlbum)
-            }
-            if (durationMatched.size > 1) {
-                val distinctRecordings = durationMatched.map {
+            if (jioCandidates.size > 1) {
+                val distinctRecordings = jioCandidates.map {
                     normalizeText(it.albumTitle) to normalizeText(it.title)
                 }.distinct()
-                if (distinctRecordings.size > 1 && sourceAlbum.isNullOrBlank()) {
+                if (distinctRecordings.size > 1) {
                     Log.i(TAG, "verifiedCandidates: JioSaavn multiple recordings remain plausible; refusing '$title'")
                     return null
                 }
             }
+            return gateAmbiguousLanguage(jioCandidates, allScored, title, expectedAlbum)
         }
         return gateAmbiguousLanguage(verified, allScored, title, expectedAlbum)
     }
@@ -1319,7 +1321,7 @@ class LosslessMusicApi @Inject constructor(
 
         val candidates = verifiedCandidates(
             tracks, title, artist, expectedDurationSeconds, expectedAlbum, isAtmosPreferred,
-            isJioSaavnProvider = isJioSaavnAddon(addonName),
+            isJioSaavnProvider = isJioSaavnAddon("$addonName $addonBaseUrl"),
         )
         if (candidates == null) {
             Log.i(TAG, "resolveFromAddon: unresolved language/recording ambiguity for '$title'; staying on YouTube")
