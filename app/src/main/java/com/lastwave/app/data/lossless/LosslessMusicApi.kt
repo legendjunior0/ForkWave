@@ -825,6 +825,7 @@ class LosslessMusicApi @Inject constructor(
                     expectedAlbum = expectedAlbum,
                     preferredQuality = preferredQuality,
                     addonBaseUrl = allCreds.first().baseUrl,
+                    addonName = allCreds.first().addonName,
                     excludedUrls = excludedUrls,
                     isDownload = isDownload,
                 )
@@ -874,6 +875,7 @@ class LosslessMusicApi @Inject constructor(
                             expectedAlbum = expectedAlbum,
                             preferredQuality = preferredQuality,
                             addonBaseUrl = creds.baseUrl,
+                            addonName = creds.addonName,
                             excludedUrls = excludedUrls,
                             isDownload = isDownload,
                             noteFailures = false,
@@ -1175,6 +1177,7 @@ class LosslessMusicApi @Inject constructor(
         expectedAlbum: String?,
         preferredQuality: Int,
         addonBaseUrl: String,
+        addonName: String = "",
         excludedUrls: Set<String>,
         isDownload: Boolean = false,
         noteFailures: Boolean = true,
@@ -1186,7 +1189,7 @@ class LosslessMusicApi @Inject constructor(
             addonBaseUrl,
             resolutionClient,
             nativeSecrets = nativeSecrets,
-            configuredDisplayName = addonConfig?.name.orEmpty(),
+            configuredDisplayName = addonName.ifBlank { addonConfig?.name.orEmpty() },
         )
         val plan = addonSearchPlan(title, artist, expectedAlbum, preferredQuality)
         val queries = plan.queries
