@@ -1,5 +1,6 @@
+import forge from "node-forge";
 import { describe, expect, it } from "vitest";
-import { toLastWaveTrack } from "../src/jiosaavn.js";
+import { decryptMediaUrl, toLastWaveTrack } from "../src/jiosaavn.js";
 
 describe("JioSaavn metadata adapter", () => {
   it("maps a song into the LastWave addon track shape", () => {
@@ -36,6 +37,17 @@ describe("JioSaavn metadata adapter", () => {
       title: "Unknown",
       perma_url: "https://www.jiosaavn.com/song/unknown/abc123"
     })).toBeNull();
+  });
+
+  it("decrypts the media URL and selects the requested AAC bitrate", () => {
+    const cipher = forge.cipher.createCipher("DES-ECB", forge.util.createBuffer("38346591"));
+    cipher.start({ iv: forge.util.createBuffer("00000000") });
+    cipher.update(forge.util.createBuffer("https://aac.saavncdn.com/test_96.mp4"));
+    expect(cipher.finish()).toBe(true);
+
+    const encrypted = forge.util.encode64(cipher.output.getBytes());
+    expect(decryptMediaUrl(encrypted, 320)).toBe("https://aac.saavncdn.com/test_320.mp4");
+    expect(decryptMediaUrl(encrypted, 96)).toBe("https://aac.saavncdn.com/test_96.mp4");
   });
 
   it("keeps featured artists without duplicating primary credits", () => {
