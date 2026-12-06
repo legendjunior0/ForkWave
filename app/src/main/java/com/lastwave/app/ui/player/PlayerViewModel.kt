@@ -967,10 +967,11 @@ class PlayerViewModel @Inject constructor(
             }
         }
     }
+    internal fun spotifyCanvasTrackKey(track: PlayableTrack): String =
+        track.videoId?.takeIf { it.isNotBlank() } ?: "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}"
+
 }
 
-internal fun spotifyCanvasTrackKey(track: PlayableTrack): String =
-    track.videoId?.takeIf { it.isNotBlank() } ?: "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}"
 
 internal fun lyricsTrackKey(track: PlayableTrack): String {
     val base = "${track.videoId ?: ""}|${track.artist}|${track.title}"
