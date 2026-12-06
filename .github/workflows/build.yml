@@ -87,6 +87,18 @@ jobs:
             app/build/automix-renders/
           if-no-files-found: ignore
 
+      - name: Create temporary release signer when permanent key is unavailable
+        if: ${{ env.SIGNING_KEY == '' }}
+        run: |
+          TEMP_STORE="$RUNNER_TEMP/forkwave-temporary.jks"
+          TEMP_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -noprompt -keystore "$TEMP_STORE" -storetype JKS -storepass "$TEMP_PASS" -keypass "$TEMP_PASS" -alias temporary_forkwave -keyalg RSA -keysize 2048 -validity 2 -dname "CN=ForkWave Temporary CI,O=Temporary Build,C=IN"
+          echo "RELEASE_STORE_FILE=$TEMP_STORE" >> "$GITHUB_ENV"
+          echo "RELEASE_STORE_PASSWORD=$TEMP_PASS" >> "$GITHUB_ENV"
+          echo "RELEASE_KEY_ALIAS=temporary_forkwave" >> "$GITHUB_ENV"
+          echo "RELEASE_KEY_PASSWORD=$TEMP_PASS" >> "$GITHUB_ENV"
+          echo "::warning::This APK is signed with a one-off temporary key and cannot update an install signed with the permanent key."
+
       - name: Build Release APK
         env:
           ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
