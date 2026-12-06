@@ -53,7 +53,6 @@ class ModulesViewModel @Inject constructor(
     val addonName: StateFlow<String?> = settingsPreferences.addonName
     val addonEnabled: StateFlow<Boolean> = settingsPreferences.addonEnabled
     val httpAddons: StateFlow<List<com.lastwave.app.data.local.HttpAddonConfig>> = settingsPreferences.httpAddons
-    val jioSaavnEnabled: StateFlow<Boolean> = settingsPreferences.jioSaavnEnabled
 
     private val _addonHealth = MutableStateFlow<com.lastwave.app.data.addon.AddonHealth?>(null)
     val addonHealth: StateFlow<com.lastwave.app.data.addon.AddonHealth?> = _addonHealth.asStateFlow()
@@ -80,25 +79,12 @@ class ModulesViewModel @Inject constructor(
         }
     }
 
-    fun setJioSaavnEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsPreferences.setJioSaavnEnabled(enabled)
-        }
-    }
-
     fun saveAddon(rawUrl: String) {
-        saveAddon(null, rawUrl, com.lastwave.app.data.addon.AddonProtocol.LASTWAVE)
+        saveAddon(null, rawUrl)
     }
 
     fun saveAddon(id: String?, rawUrl: String) {
-        val existingProtocol = httpAddons.value.firstOrNull { it.id == id }?.protocol
-            ?: com.lastwave.app.data.addon.AddonProtocol.LASTWAVE
-        saveAddon(id, rawUrl, existingProtocol)
-    }
-
-    fun saveAddon(id: String?, rawUrl: String, protocol: String) {
         val trimmed = com.lastwave.app.data.addon.AddonClient.normalizeBase(rawUrl)
-        val normalizedProtocol = com.lastwave.app.data.addon.AddonProtocol.normalize(protocol)
         if (trimmed.isBlank()) {
             _notice.value = "Addon URL cannot be empty"
             return
@@ -107,58 +93,27 @@ class ModulesViewModel @Inject constructor(
             _busy.value = true
             try {
                 losslessMusicApi.invalidateCredentialsCache()
-                val client = com.lastwave.app.data.addon.AddonClient(
-                    trimmed,
-                    nativeSecrets = nativeSecrets,
-                    protocol = normalizedProtocol,
-                )
-                val manifest = client.manifest().getOrNull()
+                val client = com.lastwave.app.data.addon.AddonClient(trimmed, nativeSecrets = nativeSecrets)
                 val health = client.health()
-                val needsBitChordAuth = manifest?.requiresBitChordAuth == true ||
-                    (normalizedProtocol == com.lastwave.app.data.addon.AddonProtocol.BITCHORD &&
-                        health is com.lastwave.app.data.addon.AddonHealth.Rejected)
-                val manifestName = manifest?.displayName ?: "HTTP Addon"
-                val current = httpAddons.value
+                val manifestRes = client.manifest()
+                val manifestName = manifestRes.getOrNull()?.displayName ?: "HTTP Addon"
 
+                val current = httpAddons.value
                 val targetId = if (id.isNullOrBlank()) {
+                    // Adding never replaces another addon; re-adding the same
+                    // URL refreshes that entry instead of duplicating it.
                     val existing = current.firstOrNull {
                         com.lastwave.app.data.addon.AddonClient.normalizeBase(it.url) == trimmed
                     }
                     if (existing != null) {
-                        settingsPreferences.updateHttpAddon(
-                            existing.id,
-                            trimmed,
-                            manifestName,
-                            protocol = normalizedProtocol,
-                            addonSettings = manifest?.settings,
-                            requiresLosslessOutput = manifest?.requiresLosslessOutput,
-                            allowDownloads = manifest?.downloadsAllowed,
-                            requiresBitChordAuth = needsBitChordAuth,
-                        )
+                        settingsPreferences.updateHttpAddon(existing.id, trimmed, manifestName)
                         existing.id
                     } else {
-                        val added = settingsPreferences.addHttpAddon(
-                            trimmed,
-                            manifestName,
-                            protocol = normalizedProtocol,
-                            addonSettings = manifest?.settings.orEmpty(),
-                            requiresLosslessOutput = manifest?.requiresLosslessOutput ?: false,
-                            allowDownloads = manifest?.downloadsAllowed ?: true,
-                            requiresBitChordAuth = needsBitChordAuth,
-                        )
+                        val added = settingsPreferences.addHttpAddon(trimmed, manifestName)
                         added.id
                     }
                 } else {
-                    settingsPreferences.updateHttpAddon(
-                        id,
-                        trimmed,
-                        manifestName,
-                        protocol = normalizedProtocol,
-                        addonSettings = manifest?.settings,
-                        requiresLosslessOutput = manifest?.requiresLosslessOutput,
-                        allowDownloads = manifest?.downloadsAllowed,
-                        requiresBitChordAuth = manifest?.requiresBitChordAuth,
-                    )
+                    settingsPreferences.updateHttpAddon(id, trimmed, manifestName)
                     id
                 }
 
@@ -168,7 +123,7 @@ class ModulesViewModel @Inject constructor(
                 when (health) {
                     is com.lastwave.app.data.addon.AddonHealth.Ok -> _notice.value = "Connected: $manifestName"
                     is com.lastwave.app.data.addon.AddonHealth.Unreachable -> _notice.value = "Saved, but connection failed: ${health.reason}"
-                    is com.lastwave.app.data.addon.AddonHealth.Rejected -> _notice.value = "Saved, but addon rejected: ${health.reason}"
+                    is com.lastwave.app.data.addon.AddonHealth.Rejected -> _notice.value = "Rejected: ${health.reason}"
                 }
             } catch (e: Exception) {
                 _notice.value = "Error connecting: ${e.message}"
@@ -178,18 +133,14 @@ class ModulesViewModel @Inject constructor(
         }
     }
 
-    fun setAddonQuality(id: String, value: String?) {
-        viewModelScope.launch {
-            settingsPreferences.setHttpAddonPickedQuality(id, value)
-            losslessMusicApi.invalidateCredentialsCache()
-        }
+    val addonRace: StateFlow<Boolean> = settingsPreferences.addonRace
+
+    fun setAddonRace(enabled: Boolean) {
+        viewModelScope.launch { settingsPreferences.setAddonRace(enabled) }
     }
 
-    fun setAddonAssumeLosslessOutput(id: String, enabled: Boolean) {
-        viewModelScope.launch {
-            settingsPreferences.setHttpAddonAssumeLosslessOutput(id, enabled)
-            losslessMusicApi.invalidateCredentialsCache()
-        }
+    fun moveAddon(id: String, offset: Int) {
+        viewModelScope.launch { settingsPreferences.moveHttpAddon(id, offset) }
     }
 
     fun removeAddon(id: String) {
@@ -223,13 +174,7 @@ class ModulesViewModel @Inject constructor(
         viewModelScope.launch {
             _busy.value = true
             try {
-                val health = com.lastwave.app.data.addon.AddonClient(
-                    addon.url,
-                    nativeSecrets = nativeSecrets,
-                    protocol = addon.protocol,
-                    addonSettings = addon.addonSettings,
-                    pickedQuality = addon.pickedQuality,
-                ).health()
+                val health = com.lastwave.app.data.addon.AddonClient(addon.url, nativeSecrets = nativeSecrets).health()
                 _addonHealthMap.value = _addonHealthMap.value + (id to health)
                 _addonHealth.value = health
                 _notice.value = when (health) {
