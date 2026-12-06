@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -761,6 +762,8 @@ internal fun LyricsOptionsMenuDialog(
     onLyricsFontScalePreview: (Float) -> Unit,
     displayMode: LyricsDisplayMode,
     translationAvailable: Boolean,
+    spotifyCanvasEnabledForTrack: Boolean = true,
+    onToggleSpotifyCanvasForTrack: (Boolean) -> Unit = {},
     onToggleTranslation: () -> Unit,
     onToggleRomanization: () -> Unit,
     lyricsOffsetMs: Long,
@@ -968,6 +971,13 @@ internal fun LyricsOptionsMenuDialog(
                             showStyleDialog = false
                         },
                         onDismiss = { showStyleDialog = false },
+                    )
+                }
+
+                LyricsOptionsRow(Icons.Rounded.Movie, "Spotify Canvas", { onToggleSpotifyCanvasForTrack(!spotifyCanvasEnabledForTrack) }) {
+                    androidx.compose.material3.Switch(
+                        checked = spotifyCanvasEnabledForTrack,
+                        onCheckedChange = onToggleSpotifyCanvasForTrack,
                     )
                 }
 
