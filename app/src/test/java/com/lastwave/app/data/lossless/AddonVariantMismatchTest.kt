@@ -111,4 +111,108 @@ class AddonVariantMismatchTest {
             http.connectionPool.evictAll()
         }
     }
+    @Test
+    fun rejectsSameTitleAndArtistWhenRecordingDurationIsFarOff() = runBlocking {
+        val searchJson = """
+            {"tracks":[
+                {"id":"31","title":"Blinding Lights","artist":"The Weeknd","album":"After Hours","duration":205,"audioQuality":"LOSSLESS"}
+            ]}
+        """.trimIndent()
+        val server = startServer(searchJson)
+        val http = OkHttpClient()
+        try {
+            val api = createApi(server.url, http)
+            val resolved = api.resolveStream(
+                title = "Blinding Lights",
+                artist = "The Weeknd",
+                expectedDurationSeconds = 180,
+                expectedAlbum = "After Hours",
+                preferredQuality = LosslessMusicApi.QUALITY_CD_LOSSLESS,
+            )
+            assertNull("An exact title is not enough when the recording length differs materially", resolved)
+        } finally {
+            server.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
+
+    @Test
+    fun acceptsSmallCatalogDurationDriftWithinStrictTolerance() = runBlocking {
+        val searchJson = """
+            {"tracks":[
+                {"id":"32","title":"Blinding Lights","artist":"The Weeknd","album":"After Hours","duration":185,"audioQuality":"LOSSLESS"}
+            ]}
+        """.trimIndent()
+        val server = startServer(searchJson)
+        val http = OkHttpClient()
+        try {
+            val api = createApi(server.url, http)
+            val resolved = api.resolveStream(
+                title = "Blinding Lights",
+                artist = "The Weeknd",
+                expectedDurationSeconds = 180,
+                expectedAlbum = "After Hours",
+                preferredQuality = LosslessMusicApi.QUALITY_CD_LOSSLESS,
+            )
+            assertNotNull("Small source metadata drift should not force a YouTube fallback", resolved)
+            assertEquals(32L, resolved!!.trackId)
+        } finally {
+            server.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
+    @Test
+    fun rejectsNearMissTitleEvenWhenArtistAlbumAndDurationMatch() = runBlocking {
+        val searchJson = """
+            {"tracks":[
+                {"id":"41","title":"Shape of Youu","artist":"Ed Sheeran","album":"÷","duration":233,"audioQuality":"LOSSLESS"}
+            ]}
+        """.trimIndent()
+        val server = startServer(searchJson)
+        val http = OkHttpClient()
+        try {
+            val api = createApi(server.url, http)
+            val resolved = api.resolveStream(
+                title = "Shape of You",
+                artist = "Ed Sheeran",
+                expectedDurationSeconds = 233,
+                expectedAlbum = "÷",
+                preferredQuality = LosslessMusicApi.QUALITY_CD_LOSSLESS,
+            )
+            assertNull("A one-character title difference must not be promoted to automatic playback", resolved)
+        } finally {
+            server.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
+
+    @Test
+    fun acceptsSpacingOnlyTitleNormalization() = runBlocking {
+        val searchJson = """
+            {"tracks":[
+                {"id":"42","title":"Shapeof You","artist":"Ed Sheeran","album":"÷","duration":233,"audioQuality":"LOSSLESS"}
+            ]}
+        """.trimIndent()
+        val server = startServer(searchJson)
+        val http = OkHttpClient()
+        try {
+            val api = createApi(server.url, http)
+            val resolved = api.resolveStream(
+                title = "Shape of You",
+                artist = "Ed Sheeran",
+                expectedDurationSeconds = 233,
+                expectedAlbum = "÷",
+                preferredQuality = LosslessMusicApi.QUALITY_CD_LOSSLESS,
+            )
+            assertNotNull("Spacing-only catalogue differences should remain compatible", resolved)
+            assertEquals(42L, resolved!!.trackId)
+        } finally {
+            server.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
 }

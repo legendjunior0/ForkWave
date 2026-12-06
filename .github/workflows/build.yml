@@ -93,6 +93,7 @@ jobs:
           --tests 'com.lastwave.app.data.repository.ScrobbleRepositoryTest'
           --tests 'com.lastwave.app.data.backup.BackupScrobblerCredentialsTest'
           --tests 'com.lastwave.app.ui.settings.SettingsClearAllDataTest'
+          --tests 'com.lastwave.app.data.lossless.*'
           --stacktrace
 
       - name: Upload regression test results
