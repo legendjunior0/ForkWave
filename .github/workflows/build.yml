@@ -1,4 +1,4 @@
-name: Build LastWave APK
+name: Build signed ForkWave APK
 
 on:
   push:
@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      EXPECTED_CERT_SHA256: ${{ secrets.EXPECTED_CERT_SHA256 }}
       ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
       RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD }}
       LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
@@ -72,16 +73,13 @@ jobs:
             app/build/automix-renders/
           if-no-files-found: ignore
 
-      - name: Build Debug APK when no private release signer is configured
-        if: ${{ env.SIGNING_KEY == '' || env.RELEASE_STORE_PASSWORD == '' }}
-        env:
-          ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
-          LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
-          LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Require stable release signing credentials
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEY" || { echo "::error::SIGNING_KEY secret is required; debug-signed CI APKs are not update-safe."; exit 1; }
+          test -n "$RELEASE_STORE_PASSWORD" || { echo "::error::Release keystore password secret is required."; exit 1; }
 
-      - name: Build Release APK
-        if: ${{ env.SIGNING_KEY != '' && env.RELEASE_STORE_PASSWORD != '' }}
+      - name: Build signed Release APK
         env:
           ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
           LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
@@ -110,7 +108,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "type=$APK_TYPE" >> "$GITHUB_OUTPUT"
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "Building $APK_TYPE APK for LastWave v$VERSION"
+          echo "Building stable-signed $APK_TYPE APK for ForkWave v$VERSION"
           cp "$APK_SOURCE" "final_apk/LastWave-v${VERSION}-${APK_TYPE}.apk"
           ls -lh final_apk/
 
