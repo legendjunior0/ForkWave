@@ -47,12 +47,14 @@ data class LosslessAudioStream(
     val trackId: Long = 0,
     val durationSeconds: Int = 0,
     val audioCodecOverride: String? = null,
+    val sourceName: String? = null,
 )
 
 data class BackendCredentials(
     val baseUrl: String = "",
     val apiKey: String = "",
     val isAddon: Boolean = false,
+    val addonName: String = "",
 )
 
 /** URI or inline MPD extracted from `/trackManifests`. */
@@ -762,7 +764,7 @@ class LosslessMusicApi @Inject constructor(
 
     suspend fun getAllEnabledCredentials(): List<BackendCredentials> =
         settingsPreferences.settings.first().enabledHttpAddons.map {
-            BackendCredentials(baseUrl = AddonClient.normalizeBase(it.url), apiKey = "addon", isAddon = true)
+            BackendCredentials(baseUrl = AddonClient.normalizeBase(it.url), apiKey = "addon", isAddon = true, addonName = it.name)
         }
 
     suspend fun getCredentials(): BackendCredentials? = withContext(Dispatchers.IO) {
@@ -1177,7 +1179,15 @@ class LosslessMusicApi @Inject constructor(
         isDownload: Boolean = false,
         noteFailures: Boolean = true,
     ): LosslessAudioStream? {
-        val addonClient = AddonClient(addonBaseUrl, resolutionClient, nativeSecrets = nativeSecrets)
+        val addonConfig = settingsPreferences.settings.first().httpAddons.firstOrNull {
+            AddonClient.normalizeBase(it.url) == AddonClient.normalizeBase(addonBaseUrl)
+        }
+        val addonClient = AddonClient(
+            addonBaseUrl,
+            resolutionClient,
+            nativeSecrets = nativeSecrets,
+            configuredDisplayName = addonConfig?.name.orEmpty(),
+        )
         val plan = addonSearchPlan(title, artist, expectedAlbum, preferredQuality)
         val queries = plan.queries
         val isAtmosPreferred = plan.isAtmosPreferred
@@ -1457,6 +1467,7 @@ class LosslessMusicApi @Inject constructor(
                     bitrateKbps = resolvedBitrateKbps,
                     trackId = candidate.id,
                     durationSeconds = candidate.duration,
+                    sourceName = addonClient.displayName,
                     audioCodecOverride = when {
                         isStreamAtmos -> "DOLBY ATMOS"
                         formatId == QUALITY_MP3_320 -> "320 kbps"
