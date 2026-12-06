@@ -165,11 +165,20 @@ import java.util.Locale
 internal fun ModernPlainLyricsView(
     plainLyrics: String,
     lyricsFontScale: Float = 1f,
-    lyricsFont: LyricsFont = LyricsFont.KALAM,
-    lyricsCustomFontPath: String? = null,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val selectedLyricsFontFamily = rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
+    if (LocalLyricsStyleState.current.style == LyricsStyle.OLD) {
+        com.lastwave.app.ui.player.oldlyrics.OldPlainLyricsView(
+            plainLyrics = plainLyrics,
+            lyricsFontScale = lyricsFontScale,
+            modifier = modifier,
+            onLongClick = onLongClick,
+        )
+        return
+    }
+    val playerForeground = LocalPlayerForeground.current
+    val haptic = LocalHapticFeedback.current
     val isRtl = remember(plainLyrics) { isRtlText(plainLyrics) }
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
