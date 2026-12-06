@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -186,6 +187,7 @@ internal fun AetherStarfield(modifier: Modifier = Modifier) {
 internal fun AetherConstellations(
     lines: List<LyricLine>,
     sceneKey: String,
+    cameraState: ConstellationCameraState,
     position: State<Long>,
     playing: Boolean,
     darkBackground: Boolean = false,
@@ -226,26 +228,26 @@ internal fun AetherConstellations(
         val density = LocalDensity.current
         val sprites = remember(density) { makeSprites(density) }
         var clock by remember { mutableLongStateOf(position.value) }
-        // A resize changes chart coordinates, not the camera's place in the song.
-        val camera = remember(sceneKey, lines) { FluidPoint(figures.firstOrNull()?.centre ?: Offset.Zero, CameraSpring) }
-        var lastViewportWidth by remember { mutableFloatStateOf(0f) }
+        val cameraSession = remember(cameraState, sceneKey) {
+            cameraState.acquire(sceneKey, figures.firstOrNull()?.centre ?: Offset.Zero, CameraSpring)
+        }
+        val camera = cameraSession.camera
+        DisposableEffect(cameraState, cameraSession) {
+            onDispose { cameraState.release(cameraSession) }
+        }
         var frame by remember { mutableLongStateOf(0L) }
         var seconds by remember { mutableFloatStateOf(0f) }
-        LaunchedEffect(figures, playing, reduce) {
-            if (w > 0f) {
-                if (lastViewportWidth > 0f) {
-                    // Figure centres advance in both axes from viewport width.
-                    val widthScale = w / lastViewportWidth
-                    camera.rescale(widthScale, widthScale)
-                }
-                lastViewportWidth = w
-            }
+        LaunchedEffect(figures, playing, reduce, cameraSession) {
+            if (!cameraState.isActive(cameraSession)) return@LaunchedEffect
+            // The incoming layout can be a different width; preserve normalized camera framing.
+            cameraState.updateViewport(cameraSession, w)
             var measuredUpTo = -1
             var base = position.value
             var baseAt = withFrameNanos { it }
             var last = baseAt
             while (true) {
                 val now = withFrameNanos { it }
+                if (!cameraState.isActive(cameraSession)) break
                 if (position.value != base) { base = position.value; baseAt = now }
                 clock = if (playing) base + (now - baseAt) / 1_000_000 else base
                 val dt = ((now - last) / 1e9f).coerceIn(0f, 0.1f)
