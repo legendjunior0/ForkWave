@@ -9,6 +9,7 @@ export interface SaavnArtist {
 
 export interface SaavnSong {
   id?: string;
+  token?: string;
   title?: string;
   subtitle?: string;
   type?: string;
@@ -68,7 +69,7 @@ function decodeHtml(value: string | undefined): string {
 
 function extractToken(song: SaavnSong): string {
   const fromUrl = song.perma_url?.split("/").filter(Boolean).pop();
-  const token = fromUrl || song.id || "";
+  const token = fromUrl || song.token || "";
   return /^[A-Za-z0-9,_=-]{4,128}$/.test(token) ? token : "";
 }
 
