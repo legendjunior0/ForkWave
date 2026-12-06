@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/**/*.ts": {
+      "maxDuration": 10,
+      "regions": ["bom1"]
+    }
+  },
+  "rewrites": [
+    { "source": "/manifest.json", "destination": "/api/manifest" },
+    { "source": "/search", "destination": "/api/search" },
+    { "source": "/stream/:id", "destination": "/api/stream/:id" }
+  ]
+}
