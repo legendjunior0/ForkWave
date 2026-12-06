@@ -1,4 +1,4 @@
-// AETHER Constellations renderer, adapted to BitChord's lyric timing model; camera movement stays at 1x.
+// AETHER Constellations renderer, adapted to LastWave's lyric timing model; viewport changes preserve camera continuity.
 // Original project: https://github.com/GHOSTxASR/AETHER (GPL-3.0).
 package com.lastwave.app.ui.player.aether
 
@@ -185,6 +185,7 @@ internal fun AetherStarfield(modifier: Modifier = Modifier) {
 @Composable
 internal fun AetherConstellations(
     lines: List<LyricLine>,
+    sceneKey: String,
     position: State<Long>,
     playing: Boolean,
     darkBackground: Boolean = false,
@@ -226,7 +227,7 @@ internal fun AetherConstellations(
         val sprites = remember(density) { makeSprites(density) }
         var clock by remember { mutableLongStateOf(position.value) }
         // A resize changes chart coordinates, not the camera's place in the song.
-        val camera = remember(lines) { FluidPoint(figures.firstOrNull()?.centre ?: Offset.Zero, CameraSpring) }
+        val camera = remember(sceneKey, lines) { FluidPoint(figures.firstOrNull()?.centre ?: Offset.Zero, CameraSpring) }
         var lastViewportWidth by remember { mutableFloatStateOf(0f) }
         var frame by remember { mutableLongStateOf(0L) }
         var seconds by remember { mutableFloatStateOf(0f) }

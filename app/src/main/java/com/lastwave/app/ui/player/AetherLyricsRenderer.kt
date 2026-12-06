@@ -96,6 +96,7 @@ internal fun AetherLyricsRenderer(
         when (lyricsStyle) {
             LyricsStyle.CONSTELLATIONS -> AetherConstellations(
                 lines = displayLines,
+                sceneKey = trackKey,
                 position = positionState,
                 playing = isPlaying,
                 darkBackground = darkBackground,
