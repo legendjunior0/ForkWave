@@ -3,7 +3,7 @@ name: JioSaavn HTTP addon checks
 on:
   push:
     branches:
-      - exp/jiosaavn-http-addon-upstream
+      - exp/jiosaavn-http-addon-*
     paths:
       - "jiosaavn-addon/**"
       - ".github/workflows/jiosaavn-addon.yml"
