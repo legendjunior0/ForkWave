@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import android.content.ContextWrapper
 import android.util.Log
 import android.view.TextureView
+import android.view.SurfaceView
 import android.os.Build
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.requiredSize
@@ -642,7 +643,7 @@ fun SyncedCoverVideoPlayer(
                             }
                         },
                         update = { surfaceView -> videoPlayer.setVideoSurfaceView(surfaceView) },
-                        onRelease = { textureView -> videoPlayer.clearVideoTextureView(textureView) },
+                        onRelease = { surfaceView -> videoPlayer.clearVideoSurfaceView(surfaceView) },
                     )
                 }
                 if (isBuffering) {
@@ -1189,7 +1190,7 @@ fun FullscreenLandscapeVideoStage(
                     update = { textureView ->
                         videoPlayer.setVideoTextureView(textureView)
                     },
-                    onRelease = { sv -> videoPlayer.clearVideoSurfaceView(sv) },
+                    onRelease = { textureView -> videoPlayer.clearVideoTextureView(textureView) },
                 )
                 if (isBuffering) {
                     CircularProgressIndicator(
