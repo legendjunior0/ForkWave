@@ -1,4 +1,5 @@
 import java.io.File
+import java.net.URL
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -243,7 +244,7 @@ android {
     val vivoOrigin = (project.findProperty("vivoOrigin") as? String)?.toBoolean() == true
 
     defaultConfig {
-        applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "com.lastwave.app"
+        applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "legendjunior.forkwave"
         buildConfigField("boolean", "VIVO_ORIGIN", vivoOrigin.toString())
         minSdk = (project.findProperty("minSdk") as? String)?.toIntOrNull() ?: 29
         targetSdk = 35
@@ -424,29 +425,12 @@ android {
         ignoreWarnings = true
     }
 
-    // Keep the phone variants and their source graph unchanged unless TV is requested.
-    if (providers.gradleProperty("androidTv").orNull.toBoolean()) {
-        sourceSets {
-            getByName("main") {
-                java.srcDir("src/tv/java")
-                res.srcDir("src/tv/res")
-            }
-            getByName("test").java.srcDir("src/testTv/java")
-            listOf("debug", "release", "rawRelease").forEach { name ->
-                getByName(name).manifest.srcFile("src/tv/AndroidManifest.xml")
-            }
-        }
-    }
-
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
 }
 
 dependencies {
-    implementation(project(":core"))
-    implementation(libs.play.services.wearable)
-    implementation(libs.kotlinx.coroutines.play.services)
     implementation("com.google.android.gms:play-services-cast-framework:22.3.1")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation(libs.androidx.core.ktx)
@@ -516,8 +500,6 @@ dependencies {
     // Native in-app audio playback, background service, system media
     // controls, Bluetooth/headset controls and a MediaController-backed UI.
     implementation("androidx.media3:media3-exoplayer:1.9.0")
-    // CarConnection: is the phone projecting to Android Auto (recent versions no longer set car UI mode).
-    implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.media3:media3-datasource-okhttp:1.9.0")
     implementation("androidx.media3:media3-exoplayer-hls:1.9.0")
     // Segmented provider-module path: DASH chunk source + CDM decryption.
@@ -533,12 +515,16 @@ dependencies {
     // decoders remain as automatic fallbacks.
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
 
-    // Backports java.time / NIO APIs below API 33.
+    // NIO also backports NewPipe's URL encoder/decoder overloads below API 33.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.0.4")
 
     // Low-latency native output. Version 1.10 remains API-compatible with the
     // requested Oboe 1.8+ baseline and exposes its CMake target through Prefab.
     implementation("com.google.oboe:oboe:1.10.0")
+
+    // Metadata/search remains local InnerTube/NewPipe functionality; playback
+    // resolves through InnerTubeX first and retains NewPipe as a fallback.
+    implementation(libs.newpipe.extractor)
 
     // InnerTubeX is invoked through the compatibility adapter because its
     // current release is built with a newer Kotlin metadata version than the
@@ -587,7 +573,6 @@ configurations.all {
 }
 
 tasks.withType<Test> {
-    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
     maxHeapSize = "2048m"
     if (System.getenv("CI") != null) {
         javaLauncher.set(project.extensions.getByType<org.gradle.jvm.toolchain.JavaToolchainService>().launcherFor {
@@ -619,3 +604,71 @@ tasks.matching {
 
 
 
+
+
+// The 12 requested script-focused Google Fonts are fetched into Android's font
+// resources before resource processing. This keeps them bundled in the APK
+// (offline-capable) without committing multi-megabyte binary blobs to Git.
+val lyricsGoogleFonts = mapOf(
+    "caveat.ttf" to "ofl/caveat/Caveat%5Bwght%5D.ttf",
+    "nanum_pen_script.ttf" to "ofl/nanumpenscript/NanumPenScript-Regular.ttf",
+    "yomogi.ttf" to "ofl/yomogi/Yomogi-Regular.ttf",
+    "zcool_kuaile.ttf" to "ofl/zcoolkuaile/ZCOOLKuaiLe-Regular.ttf",
+    "marhey.ttf" to "ofl/marhey/Marhey%5Bwght%5D.ttf",
+    "shantell_sans.ttf" to "ofl/shantellsans/ShantellSans%5BBNCE,INFM,SPAC,wght%5D.ttf",
+    "sriracha.ttf" to "ofl/sriracha/Sriracha-Regular.ttf",
+    "noto_sans_gurmukhi.ttf" to "ofl/notosansgurmukhi/NotoSansGurmukhi%5Bwdth,wght%5D.ttf",
+    "noto_sans_tamil.ttf" to "ofl/notosanstamil/NotoSansTamil%5Bwdth,wght%5D.ttf",
+    "noto_sans_telugu.ttf" to "ofl/notosanstelugu/NotoSansTelugu%5Bwdth,wght%5D.ttf",
+    "noto_sans_bengali.ttf" to "ofl/notosansbengali/NotoSansBengali%5Bwdth,wght%5D.ttf",
+    "noto_sans_fallback.ttf" to "ofl/notosans/NotoSans%5Bwdth,wght%5D.ttf",
+)
+val lyricsGoogleFontLicenses = mapOf(
+    "OFL-Caveat.txt" to "ofl/caveat/OFL.txt",
+    "OFL-NanumPenScript.txt" to "ofl/nanumpenscript/OFL.txt",
+    "OFL-Yomogi.txt" to "ofl/yomogi/OFL.txt",
+    "OFL-ZCOOLKuaiLe.txt" to "ofl/zcoolkuaile/OFL.txt",
+    "OFL-Marhey.txt" to "ofl/marhey/OFL.txt",
+    "OFL-ShantellSans.txt" to "ofl/shantellsans/OFL.txt",
+    "OFL-Sriracha.txt" to "ofl/sriracha/OFL.txt",
+    "OFL-NotoSansGurmukhi.txt" to "ofl/notosansgurmukhi/OFL.txt",
+    "OFL-NotoSansTamil.txt" to "ofl/notosanstamil/OFL.txt",
+    "OFL-NotoSansTelugu.txt" to "ofl/notosanstelugu/OFL.txt",
+    "OFL-NotoSansBengali.txt" to "ofl/notosansbengali/OFL.txt",
+    "OFL-NotoSansFallback.txt" to "ofl/notosans/OFL.txt",
+)
+val downloadLyricsGoogleFonts = tasks.register("downloadLyricsGoogleFonts") {
+    notCompatibleWithConfigurationCache("Downloads and installs pinned Google Font resource files")
+    val fontDirectory = layout.projectDirectory.dir("src/main/res/font").asFile
+    val assetsDirectory = layout.projectDirectory.dir("src/main/assets/fonts").asFile
+    val fontDestinations = lyricsGoogleFonts.keys.map { File(fontDirectory, it) }
+    val licenseDestinations = lyricsGoogleFontLicenses.keys.map { File(assetsDirectory, it) }
+    outputs.files(fontDestinations + licenseDestinations)
+    doLast {
+        fun fetchPinnedFontAsset(relativeUrl: String, destination: File, minimumBytes: Long) {
+            if (destination.isFile && destination.length() >= minimumBytes) return
+            destination.parentFile.mkdirs()
+            val temporary = File(destination.parentFile, destination.name + ".download")
+            val connection = URL(
+                "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/$relativeUrl"
+            ).openConnection().apply {
+                connectTimeout = 25_000
+                readTimeout = 90_000
+            }
+            connection.getInputStream().use { input ->
+                temporary.outputStream().use { output -> input.copyTo(output) }
+            }
+            check(temporary.length() >= minimumBytes) { "Google font asset download was incomplete: ${destination.name}" }
+            check(temporary.renameTo(destination)) { "Unable to install Google font asset: ${destination.name}" }
+        }
+        lyricsGoogleFonts.forEach { (fileName, relativeUrl) ->
+            fetchPinnedFontAsset(relativeUrl, File(fontDirectory, fileName), 1_024L)
+        }
+        lyricsGoogleFontLicenses.forEach { (fileName, relativeUrl) ->
+            fetchPinnedFontAsset(relativeUrl, File(assetsDirectory, fileName), 500L)
+        }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(downloadLyricsGoogleFonts)
+}

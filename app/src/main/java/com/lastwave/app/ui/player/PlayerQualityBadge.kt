@@ -526,11 +526,14 @@ internal fun AppleMusicQualityBadge(
                 modifier = Modifier.size(androidx.compose.ui.unit.lerp(13.dp, 15.dp, mix)),
             )
             Spacer(Modifier.width(androidx.compose.ui.unit.lerp(4.dp, 5.dp, mix)))
-            val fullText = when {
+            val qualityText = when {
                 isMixActive || isFadeActive || switch != null -> displayTitle
                 baseLabel.isNotBlank() && !baseLabel.equals(displayTitle, ignoreCase = true) && !baseLabel.equals("AUDIO", ignoreCase = true) -> "$displayTitle \u2022 $baseLabel"
                 else -> displayTitle
             }
+            val providerLabel = state.current?.sourceName
+                ?: state.current?.videoId?.takeIf { it.isNotBlank() }?.let { "YouTube Music" }
+            val fullText = providerLabel?.let { "$qualityText \u2022 $it" } ?: qualityText
             AnimatedContent(
                 targetState = fullText,
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },

@@ -366,7 +366,6 @@ internal fun QueuePanel(
         }
     }
     val currentQueue by rememberUpdatedState(state.queue)
-    val displayNumbers = remember(state.queue, state.shuffleEnabled) { player.queueDisplayNumbers() }
     val currentQueueKeys by rememberUpdatedState(queueKeys)
     fun moveDraggedItem() {
         val key = draggingKey ?: return
@@ -622,7 +621,7 @@ internal fun QueuePanel(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        "${displayNumbers.getOrElse(index) { index + 1 }}",
+                                        "${index + 1}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isCurrent) MaterialTheme.colorScheme.primary

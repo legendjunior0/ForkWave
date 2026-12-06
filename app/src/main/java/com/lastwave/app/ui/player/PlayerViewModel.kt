@@ -382,6 +382,10 @@ class PlayerViewModel @Inject constructor(
     fun navigateToDownloads() {
         routeNavigator.navigateTo(com.lastwave.app.ui.navigation.Screen.Downloads.route)
     }
+
+    fun navigateToLyricsFontStyle() {
+        routeNavigator.navigateTo(com.lastwave.app.ui.navigation.Screen.LyricsFontStyle.route)
+    }
     private val _customPlaylists = MutableStateFlow<List<SavedPlaylist>>(emptyList())
     val customPlaylists = _customPlaylists.asStateFlow()
     val offlinePlaylists = localOfflineRepository.playlists
@@ -432,6 +436,12 @@ class PlayerViewModel @Inject constructor(
     fun setLyricsFontScale(scale: Float) {
         viewModelScope.launch {
             settingsPreferences.setLyricsFontScale(scale)
+        }
+    }
+
+    fun setLyricsFont(font: LyricsFont) {
+        viewModelScope.launch {
+            settingsPreferences.setLyricsFont(font)
         }
     }
 
@@ -491,11 +501,10 @@ class PlayerViewModel @Inject constructor(
                 player.chromeState.map { it.current }.distinctUntilChanged(),
                 settingsPreferences.settings.map { it.wordByWordLyrics }.distinctUntilChanged(),
             ) { track, wordByWord -> track to wordByWord }.collect { (track, wordByWord) ->
-                val songKey = track?.let(::lyricsTrackKey)
-                val key = songKey?.let { "$it|$wordByWord" }
+                val key = track?.let { "${it.videoId ?: ""}|${it.artist}|${it.title}|$wordByWord" }
                 if (key != currentTrackLyricsKey) {
                     // Only the last field (word-by-word) differs on a same-song refresh.
-                    val songChanged = songKey != currentTrackLyricsKey?.substringBeforeLast('|')
+                    val songChanged = key?.substringBeforeLast('|') != currentTrackLyricsKey?.substringBeforeLast('|')
                     currentTrackLyricsKey = key
                     spotLyricsOverride = Pair(null, emptySet())
                     probeLyricsJob?.cancel()
@@ -515,13 +524,18 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             combine(
                 player.chromeState.map { it.current }.distinctUntilChanged(),
-                settingsPreferences.settings.map { it.canvasEnabled to it.canvasOverCellular }.distinctUntilChanged(),
-            ) { track, (enabled, cellular) -> Triple(track, enabled, cellular) }.collect { (track, enabled, cellular) ->
-                val key = track?.let { "${it.videoId ?: ""}|${it.artist}|${it.title}|$enabled|$cellular" }
+                settingsPreferences.settings.map { Triple(it.canvasEnabled, it.canvasOverCellular, it.canvasDisabledTrackKeys) }.distinctUntilChanged(),
+            ) { track, (enabled, cellular, disabledTrackKeys) ->
+                track to Triple(enabled, cellular, disabledTrackKeys)
+            }.collect { (track, canvasSettings) ->
+                val (enabled, cellular, disabledTrackKeys) = canvasSettings
+                val trackCanvasKey = track?.let(::spotifyCanvasTrackKey)
+                val trackEnabled = enabled && (trackCanvasKey == null || trackCanvasKey !in disabledTrackKeys)
+                val key = track?.let { "${it.videoId ?: ""}|${it.artist}|${it.title}|$trackEnabled|$cellular" }
                 if (key != currentCanvasTrackKey) {
                     currentCanvasTrackKey = key
                     canvasJob?.cancel()
-                    if (track != null && enabled && track.mediaType != com.lastwave.app.playback.MediaType.PODCAST_EPISODE) {
+                    if (track != null && trackEnabled && track.mediaType != com.lastwave.app.playback.MediaType.PODCAST_EPISODE) {
                         _canvasState.value = canvasRepository.cached(track)
                         canvasJob = viewModelScope.launch {
                             waitUntilAudible(track)
@@ -568,6 +582,11 @@ class PlayerViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    fun setSpotifyCanvasForTrack(track: PlayableTrack, enabled: Boolean) {
+        val key = spotifyCanvasTrackKey(track)
+        viewModelScope.launch { settingsPreferences.setCanvasDisabledForTrack(key, disabled = !enabled) }
     }
 
     private suspend fun refreshCustomPlaylists() {
@@ -742,12 +761,8 @@ class PlayerViewModel @Inject constructor(
             val same = if (!wanted.videoId.isNullOrBlank() || !current?.videoId.isNullOrBlank()) {
                 !wanted.videoId.isNullOrBlank() && wanted.videoId == current?.videoId
             } else {
-                val wantedLocal = com.lastwave.app.data.generate.LocalAudioFormats.importedPathOrNull(wanted.playbackUrl)
-                val currentLocal = com.lastwave.app.data.generate.LocalAudioFormats.importedPathOrNull(current?.playbackUrl)
-                current != null &&
-                    current.title.equals(wanted.title, ignoreCase = true) &&
-                    current.artist.equals(wanted.artist, ignoreCase = true) &&
-                    (wantedLocal == null || currentLocal == null || wantedLocal == currentLocal)
+                current != null && current.title.equals(wanted.title, ignoreCase = true) &&
+                    current.artist.equals(wanted.artist, ignoreCase = true)
             }
             if (!same) return
         }
@@ -786,10 +801,9 @@ class PlayerViewModel @Inject constructor(
                 } else result.lines.filterNot {
                     com.lastwave.app.data.lyrics.LyricsSanitizer.shouldSuppress(it.text)
                 }
-                val resolvedTrack = wanted ?: player.state.value.current
                 if (result.isSynced && !result.isInstrumental) {
                     // The OriginOS music card shows the same lyrics as this screen.
-                    resolvedTrack?.let {
+                    (wanted ?: player.state.value.current)?.let {
                         com.lastwave.app.playback.OriginOsMusicCard.publishPlayerLyrics(it, lines)
                     }
                 }
@@ -800,7 +814,6 @@ class PlayerViewModel @Inject constructor(
                     plainLyrics = com.lastwave.app.data.lyrics.LyricsSanitizer.sanitizePlain(result.plainLyrics),
                     isInstrumental = result.isInstrumental,
                     source = result.source,
-                    trackKey = resolvedTrack?.let(::lyricsTrackKey),
                 )
             }
             is LyricsResult.Empty -> {
@@ -947,10 +960,8 @@ class PlayerViewModel @Inject constructor(
             }
         }
     }
-}
 
-internal fun lyricsTrackKey(track: PlayableTrack): String {
-    val base = "${track.videoId ?: ""}|${track.artist}|${track.title}"
-    val localPath = com.lastwave.app.data.generate.LocalAudioFormats.importedPathOrNull(track.playbackUrl)
-    return if (localPath != null) "$base|$localPath" else base
+internal fun spotifyCanvasTrackKey(track: PlayableTrack): String =
+    track.videoId?.takeIf { it.isNotBlank() } ?: "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}"
+
 }

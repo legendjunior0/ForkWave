@@ -31,7 +31,6 @@ import com.lastwave.app.ui.player.lyricsshare.buildLyricsSnapshot
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
@@ -89,8 +88,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -165,20 +162,11 @@ import java.util.Locale
 internal fun ModernPlainLyricsView(
     plainLyrics: String,
     lyricsFontScale: Float = 1f,
-    onLongClick: (() -> Unit)? = null,
+    lyricsFont: LyricsFont = LyricsFont.KALAM,
+    lyricsCustomFontPath: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    if (LocalLyricsStyleState.current.style == LyricsStyle.OLD) {
-        com.lastwave.app.ui.player.oldlyrics.OldPlainLyricsView(
-            plainLyrics = plainLyrics,
-            lyricsFontScale = lyricsFontScale,
-            modifier = modifier,
-            onLongClick = onLongClick,
-        )
-        return
-    }
-    val playerForeground = LocalPlayerForeground.current
-    val haptic = LocalHapticFeedback.current
+    val selectedLyricsFontFamily = rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
     val isRtl = remember(plainLyrics) { isRtlText(plainLyrics) }
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
@@ -187,19 +175,6 @@ internal fun ModernPlainLyricsView(
             modifier = modifier
                 .lyricsFadingEdge(topFadeDp = 24.dp, bottomFadeDp = 100.dp)
                 .verticalScroll(scrollState)
-                .then(
-                    if (onLongClick != null) {
-                        Modifier.combinedClickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                            onLongClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onLongClick()
-                            },
-                        )
-                    } else Modifier,
-                )
                 .padding(top = 24.dp, bottom = 90.dp, start = 16.dp, end = 16.dp),
         ) {
             Row(
@@ -211,30 +186,26 @@ internal fun ModernPlainLyricsView(
                     Icons.Rounded.SyncDisabled,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = playerForeground.copy(alpha = 0.90f),
+                    tint = Color.White.copy(alpha = 0.90f),
                 )
                 Text(
                     stringResource(R.string.ly_not_synced),
                     style = MaterialTheme.typography.labelSmall,
-                    color = playerForeground.copy(alpha = 0.70f),
+                    color = Color.White.copy(alpha = 0.70f),
                 )
             }
 
             Text(
                 text = plainLyrics,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFamily = if (MaterialTheme.typography.bodyLarge.fontFamily != androidx.compose.ui.text.font.FontFamily.Default) {
-                        com.lastwave.app.ui.theme.lyricsBackingFontFamily(com.lastwave.app.ui.theme.LocalUseBoldFont.current)
-                    } else {
-                        androidx.compose.ui.text.font.FontFamily.Default
-                    },
+                    fontFamily = selectedLyricsFontFamily,
                     fontSize = (28f * lyricsFontScale).sp,
                     lineHeight = (40f * lyricsFontScale).sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.3).sp,
                 ),
                 textAlign = if (LocalLyricsAlignment.current.centered) TextAlign.Center else TextAlign.Start,
-                color = playerForeground.copy(alpha = 0.94f),
+                color = Color.White.copy(alpha = 0.94f),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -248,11 +219,6 @@ internal fun ModernEmptyLyricsView(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (LocalLyricsStyleState.current.style == LyricsStyle.OLD) {
-        com.lastwave.app.ui.player.oldlyrics.OldEmptyLyricsView(isInstrumental, onRetry, modifier)
-        return
-    }
-    val playerForeground = LocalPlayerForeground.current
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
@@ -266,14 +232,14 @@ internal fun ModernEmptyLyricsView(
                 imageVector = if (isInstrumental) Icons.Rounded.MusicOff else Icons.Rounded.Lyrics,
                 contentDescription = null,
                 modifier = Modifier.size(42.dp),
-                tint = playerForeground.copy(alpha = 0.90f),
+                tint = Color.White.copy(alpha = 0.90f),
             )
 
             Text(
                 text = if (isInstrumental) stringResource(R.string.ly_instrumental) else stringResource(R.string.ly_none),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = playerForeground,
+                color = Color.White,
             )
 
             Text(
@@ -283,7 +249,7 @@ internal fun ModernEmptyLyricsView(
                     stringResource(R.string.ly_no_synced)
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = playerForeground.copy(alpha = 0.70f),
+                color = Color.White.copy(alpha = 0.70f),
                 textAlign = TextAlign.Center,
             )
 

@@ -23,6 +23,7 @@ package com.lastwave.app.playback
 import android.media.AudioManager
 import android.media.AudioTrack
 import com.lastwave.app.R
+import kotlin.math.roundToInt
 
 /**
  * Verified USB-DAC signal-path model.
@@ -380,11 +381,6 @@ fun evaluateSignalPath(i: SignalPathInput): SignalPathReport {
     val internal = i.internalDirect
     if (internal != null) {
         checks += when {
-            internal.backend == InternalBackend.QUALCOMM_DIRECT -> PathCheck(
-                R.string.signal_label_mixer,
-                R.string.signal_detail_internal_mixer_qualcomm_direct,
-                passed = true,
-            )
             internal.backend == InternalBackend.DIRECT_TRACK && internal.directVerified -> PathCheck(
                 R.string.signal_label_mixer,
                 R.string.signal_detail_internal_mixer_direct_track,
@@ -584,7 +580,6 @@ private fun finishReport(
 
     val engine = when {
         i.usbExclusiveActive -> "USB Exclusive Output"
-        internal?.backend == InternalBackend.QUALCOMM_DIRECT -> "Direct HAL (Qualcomm DIRECT)"
         internal?.backend == InternalBackend.DIRECT_TRACK -> "Direct PCM (AudioTrack)"
         internal != null -> "Direct HAL (AAudio MMAP)"
         i.platformBitPerfectConfigured -> "Android Bit-Perfect Output"
@@ -621,15 +616,29 @@ private fun finishReport(
         else -> "System Volume"
     }
 
+    // This stage is labelled "System Volume", so report Android's stream
+    // volume index—not appVolume (a separate software gain/fade value).
+    // Android's volume curve is OEM-specific; do not fabricate a dB value
+    // from the linear index ratio.
     val volDetail = when {
-        i.usbExclusiveActive && i.exclusiveHardwareVolume -> "Hardware Volume • 0.0 dB"
-        i.appVolume == 1f -> "0.0 dB (Unity Gain)"
-        else -> {
-            val db = 20.0 * kotlin.math.log10(i.appVolume.toDouble().coerceAtLeast(0.0001))
-            String.format(java.util.Locale.ROOT, "%.1f dB (%.3fx)", db, i.appVolume)
+        i.usbExclusiveActive && i.exclusiveHardwareVolume -> "Hardware Volume • level controlled by DAC"
+        i.usbExclusiveActive -> {
+            val gain = i.appVolume.coerceIn(0f, 1f)
+            if (gain == 1f) "Software Volume • 0.0 dB (Unity Gain)"
+            else {
+                val db = 20.0 * kotlin.math.log10(gain.toDouble().coerceAtLeast(0.0001))
+                String.format(java.util.Locale.ROOT, "Software Volume • %.1f dB (%.3fx)", db, gain)
+            }
         }
+        i.systemVolumeFixed -> "Hardware-controlled volume • Android level unavailable"
+        i.systemVolumeMax > 0 -> {
+            val current = i.systemVolume.coerceIn(0, i.systemVolumeMax)
+            val percent = (current * 100.0 / i.systemVolumeMax).roundToInt()
+            if (current == 0) "$current/${i.systemVolumeMax} (Muted)"
+            else "$current/${i.systemVolumeMax} ($percent%)"
+        }
+        else -> "System volume unavailable"
     }
-
     val dspSum = if (i.dspBypassEnabled && !i.crossfadeMixing && i.speed == 1f) {
         "Float64/Float32 • No DSP"
     } else {
@@ -679,41 +688,10 @@ private fun finishReport(
     )
 }
 
-/** Output mode shown in the signal path pill. */
-enum class SignalMode(val labelRes: Int) {
-    BIT_PERFECT(R.string.signal_bit_perfect),
-    DIRECT(R.string.signal_mode_direct),
-    DIRECT_EQ(R.string.signal_mode_direct_eq),
-    DIRECT_BLUETOOTH(R.string.signal_mode_direct_bt),
-    DAC_RESAMPLED(R.string.signal_resampled_dac),
-    MIXER(R.string.signal_mode_mixer),
-    MIXER_EQ(R.string.signal_mode_mixer_eq),
-}
-
-/**
- * The pill names the path, not the purity verdict: a lossy source or a lowered
- * volume still bypasses the mixer, so it says DIRECT instead of CHECK PATH.
- */
-fun signalMode(report: SignalPathReport): SignalMode {
-    val internal = report.internalSession
-    val mixerBypassed = report.usbExclusiveActive || (internal != null &&
-        (internal.backend != InternalBackend.DIRECT_TRACK || internal.directVerified))
-    return when {
-        report.bitPerfect -> SignalMode.BIT_PERFECT
-        internal?.route == InternalRoute.BLUETOOTH && internal.directVerified -> SignalMode.DIRECT_BLUETOOTH
-        report.clockFallbackResampled && !report.internalDirectActive -> SignalMode.DAC_RESAMPLED
-        mixerBypassed && report.parametricEqActive -> SignalMode.DIRECT_EQ
-        mixerBypassed -> SignalMode.DIRECT
-        report.parametricEqActive -> SignalMode.MIXER_EQ
-        else -> SignalMode.MIXER
-    }
-}
-
 /** One sentence per refusal reason, shown as the "Internal direct output" row. */
 fun internalFailureDetail(reason: InternalDirectReason): Int = when (reason) {
     InternalDirectReason.BLUETOOTH -> R.string.internal_reason_bluetooth
     InternalDirectReason.USB -> R.string.internal_reason_usb
-    InternalDirectReason.ANDROID_AUTO -> R.string.internal_reason_android_auto
     InternalDirectReason.EXCLUSIVE_REFUSED -> R.string.internal_reason_exclusive_refused
     InternalDirectReason.NO_AAUDIO -> R.string.internal_reason_no_aaudio
     InternalDirectReason.ANDROID_TOO_OLD -> R.string.internal_reason_android_old

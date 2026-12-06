@@ -7,12 +7,7 @@ import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -30,7 +25,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -86,7 +80,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -109,6 +104,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.lastwave.app.data.search.SearchResultItem
 import com.lastwave.app.data.search.SearchTab
+import com.lastwave.app.data.search.SearchSource
 import com.lastwave.app.ui.common.ArtworkImage
 import com.lastwave.app.ui.common.ArtworkViewModel
 import com.lastwave.app.ui.common.ExpressiveMotion
@@ -165,9 +161,7 @@ fun SearchScreen(
     // the overflow button keeps the full sheet.
     var miniTrayItem by remember { mutableStateOf<SearchResultItem?>(null) }
     val focusManager = LocalFocusManager.current
-    var searchFocused by remember { mutableStateOf(false) }
-    var keyboardWasVisible by remember { mutableStateOf(false) }
-    val keyboardVisible = WindowInsets.isImeVisible
+    val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
     val voiceSearchLauncher = rememberLauncherForActivityResult(
@@ -183,9 +177,9 @@ fun SearchScreen(
         }
     }
 
-    LaunchedEffect(keyboardVisible) {
-        if (!keyboardVisible && keyboardWasVisible) focusManager.clearFocus()
-        keyboardWasVisible = keyboardVisible
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+        keyboardController?.show()
     }
 
     Box(
@@ -248,8 +242,8 @@ fun SearchScreen(
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
-                            .onFocusChanged { searchFocused = it.isFocused },
+                            .height(46.dp)
+                            .focusRequester(focusRequester),
                         decorationBox = { innerTextField ->
                             Row(
                                 modifier = Modifier
@@ -281,9 +275,11 @@ fun SearchScreen(
                                 ) {
                                     if (state.query.isEmpty()) {
                                         Text(
-                                            text = when (state.tab) {
-                                                SearchTab.USERS -> stringResource(R.string.search_hint_users)
-                                                SearchTab.LOCAL -> stringResource(R.string.search_hint_local)
+                                            text = when {
+                                                state.source == SearchSource.MODULES -> "Search enabled streaming addons…"
+                                                state.source == SearchSource.LOCAL -> stringResource(R.string.search_hint_local)
+                                                state.tab == SearchTab.USERS -> stringResource(R.string.search_hint_users)
+                                                state.tab == SearchTab.LOCAL -> stringResource(R.string.search_hint_local)
                                                 else -> stringResource(R.string.search_hint_yt)
                                             },
                                             style = MaterialTheme.typography.bodyMedium,
@@ -311,60 +307,67 @@ fun SearchScreen(
                         },
                     )
 
-                    AnimatedVisibility(
-                        visible = !searchFocused,
-                        enter = fadeIn() + expandHorizontally(),
-                        exit = fadeOut() + shrinkHorizontally(),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(4.dp))
 
-                            MusicRecognitionButton(key = "recognition_search")
+                    MusicRecognitionButton(key = "recognition_search")
 
-                            IconButton(
-                                onClick = {
-                                    focusManager.clearFocus()
-                                    keyboardController?.hide()
-                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                        putExtra(
-                                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                                        )
-                                        putExtra(
-                                            RecognizerIntent.EXTRA_PROMPT,
-                                            context.getString(R.string.search_voice_prompt),
-                                        )
-                                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                                    }
-                                    try {
-                                        voiceSearchLauncher.launch(intent)
-                                    } catch (_: ActivityNotFoundException) {
-                                        Toast.makeText(
-                                            context,
-                                            R.string.search_voice_unavailable,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    }
-                                },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Mic,
-                                    contentDescription = stringResource(R.string.search_voice_cd),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    IconButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(
+                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
                                 )
+                                putExtra(
+                                    RecognizerIntent.EXTRA_PROMPT,
+                                    context.getString(R.string.search_voice_prompt),
+                                )
+                                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                             }
-                        }
+                            try {
+                                voiceSearchLauncher.launch(intent)
+                            } catch (_: ActivityNotFoundException) {
+                                Toast.makeText(
+                                    context,
+                                    R.string.search_voice_unavailable,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = stringResource(R.string.search_voice_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 
                 Spacer(Modifier.height(10.dp))
 
-                // Modern Segmented Filter Pills
+                // Source selector: the search target is separate from the media/category filters below.
+                SearchSourceFilterPills(
+                    selectedSource = state.source,
+                    onSourceSelected = viewModel::setSource,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+
+                // Existing media/category filters retain their native ForkWave styling.
                 SearchFilterPills(
                     selectedTab = state.tab,
                     onTabSelected = viewModel::setTab,
                 )
+                if (state.statusMessage != null) {
+                    Text(
+                        text = state.statusMessage.orEmpty(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 8.dp, end = 8.dp),
+                    )
+                }
             }
         }
 
@@ -546,7 +549,6 @@ fun SearchScreen(
                                                 labelColor = MaterialTheme.colorScheme.onSurface,
                                             ),
                                             shape = RoundedCornerShape(12.dp),
-                                            border = null,
                                         )
                                     }
                                 }
@@ -1099,6 +1101,59 @@ private fun SearchResultRow(
             }
         } else if (tab != SearchTab.PLAYLISTS && item.entityId?.startsWith("offline_playlist:") != true) {
             com.lastwave.app.ui.common.OverflowMenuButton(onClick = onMenu)
+        }
+    }
+}
+
+@Composable
+private fun SearchSourceFilterPills(
+    selectedSource: SearchSource,
+    onSourceSelected: (SearchSource) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tabs = listOf(
+        SearchSource.TRACKS to "Tracks",
+        SearchSource.LOCAL to "Local",
+        SearchSource.MODULES to "Modules",
+    )
+    val colors = FilledTonalToggleButtonDefaults.filledTonalToggleButtonColors(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        checkedContainerColor = MaterialTheme.colorScheme.primary,
+        checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEachIndexed { index, (source, label) ->
+            val selected = selectedSource == source
+            val shapes = when (index) {
+                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+            }
+            FilledTonalToggleButton(
+                checked = selected,
+                onCheckedChange = { onSourceSelected(source) },
+                shapes = shapes,
+                colors = colors,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                modifier = Modifier.weight(1f).height(36.dp),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

@@ -27,17 +27,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,7 +96,6 @@ internal class PlayerLyricsUiState(private val scope: CoroutineScope, private va
     var fontScale by mutableFloatStateOf(1f)
     var lines by mutableStateOf<List<LyricLine>?>(null)
         private set
-    var shareRequestLineIndex by mutableStateOf<Int?>(null)
     private var trackKey = ""
     private var targetLanguage = ""
     private var job: Job? = null
@@ -189,14 +187,16 @@ internal fun PlayerInlineLyrics(
     progressState: StateFlow<PlaybackProgressState>,
     lyricsOffsetMs: Long,
     fontScale: Float,
+    lyricsFont: LyricsFont = LyricsFont.KALAM,
+    lyricsCustomFontPath: String? = null,
     subLines: List<String?>?,
     displayMode: LyricsDisplayMode,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     accentColor: Color = MaterialTheme.colorScheme.primary,
-    onLongClickShare: ((Int) -> Unit)? = null,
 ) {
     val track = state.current ?: return
+    val selectedLyricsFontFamily = rememberLyricsFontFamily(lyricsFont, lyricsCustomFontPath)
     // Sub-lines grow in and out together, as on the lyrics screen.
     val subReveal = remember { Animatable(if (subLines != null) 1f else 0f) }
     var shownSubLines by remember { mutableStateOf(subLines) }
@@ -209,6 +209,7 @@ internal fun PlayerInlineLyrics(
             subReveal.animateTo(1f, tween(LYRIC_SUBLINE_OPEN_MS, easing = FastOutSlowInEasing))
         }
     }
+    val progressInitial = PlaybackProgressState(positionMs = state.positionMs, durationMs = state.durationMs)
     LyricsStateContent(
         lyricsState = lyricsState,
         signature = rememberLyricsSignature(track, lyricsState, accentColor),
@@ -237,10 +238,10 @@ internal fun PlayerInlineLyrics(
                     val boldFont = LocalUseBoldFont.current
                     val lyricsStyle = LocalLyricsStyleState.current.style
                     val themeSpec = remember(lyricsStyle) { lyricsStyle.toThemeSpec() }
-                    val chosenLeadFont = themeSpec.fontFamily ?: if (useAppFont) lyricsLeadFontFamily(boldFont) else FontFamily.Default
-                    val chosenBackingFont = themeSpec.fontFamily ?: if (useAppFont) lyricsBackingFontFamily(boldFont) else FontFamily.Default
+                    val chosenLeadFont = selectedLyricsFontFamily
+                    val chosenBackingFont = selectedLyricsFontFamily
                     val baseSize = (if (isAppleMusic) 30f else if (isWordSynced) 34f else 32f) * fontScale * themeSpec.fontSizeMultiplier
-                    val normalStyle = remember(currentTextStyle, baseSize, useAppFont, boldFont, lyricsStyle) {
+                    val normalStyle = remember(currentTextStyle, baseSize, selectedLyricsFontFamily, lyricsStyle) {
                         currentTextStyle.copy(
                             fontFamily = chosenLeadFont,
                             fontSize = baseSize.sp,
@@ -250,7 +251,7 @@ internal fun PlayerInlineLyrics(
                             textMotion = TextMotion.Animated,
                         )
                     }
-                    val accompanimentStyle = remember(currentTextStyle, baseSize, useAppFont, boldFont, lyricsStyle) {
+                    val accompanimentStyle = remember(currentTextStyle, baseSize, selectedLyricsFontFamily, lyricsStyle) {
                         val size = baseSize * 0.65f
                         currentTextStyle.copy(
                             fontFamily = chosenBackingFont,
@@ -261,9 +262,9 @@ internal fun PlayerInlineLyrics(
                             textMotion = TextMotion.Animated,
                         )
                     }
-                    val subLineStyle = remember(currentTextStyle, fontScale, useAppFont, boldFont) {
+                    val subLineStyle = remember(currentTextStyle, fontScale, selectedLyricsFontFamily) {
                         currentTextStyle.copy(
-                            fontFamily = if (useAppFont) lyricsSubLineFontFamily(boldFont) else FontFamily.Default,
+                            fontFamily = selectedLyricsFontFamily,
                             fontSize = (16f * fontScale).sp,
                             lineHeight = (22f * fontScale).sp,
                             fontWeight = FontWeight.Medium,
@@ -274,29 +275,49 @@ internal fun PlayerInlineLyrics(
                     CompositionLocalProvider(
                         LocalLayoutDirection provides if (isOverallRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                     ) {
-                        SyncedLyricsProgressHost(
-                            lines = target.lines,
-                            isOverallRtl = isOverallRtl,
-                            normalStyle = normalStyle,
-                            accompanimentStyle = accompanimentStyle,
-                            subLineStyle = subLineStyle,
-                            subLines = shownSubLines,
-                            subReveal = { subReveal.value },
-                            displayMode = displayMode,
-                            progressFlow = progressState,
-                            state = state,
-                            player = player,
-                            lyricsOffsetMs = lyricsOffsetMs,
-                            lyricsStyle = lyricsStyle,
-                            onLongClickLine = onLongClickShare,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        if (lyricsStyle == LyricsStyle.CONSTELLATIONS || lyricsStyle == LyricsStyle.HANDWRITING) {
+                            AetherLyricsRenderer(
+                                lines = target.lines,
+                                trackKey = track.videoId ?: "${track.artist}|${track.title}",
+                                progressFlow = progressState,
+                                durationMs = state.durationMs,
+                                isPlaying = state.isPlaying,
+                                lyricsStyle = lyricsStyle,
+                                lyricsOffsetMs = lyricsOffsetMs,
+                                lyricsFont = lyricsFont,
+                                lyricsCustomFontPath = lyricsCustomFontPath,
+                                fontScale = fontScale,
+                                subLines = shownSubLines,
+                                displayMode = displayMode,
+                                subReveal = { subReveal.value },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            SyncedLyricsProgressHost(
+                                lines = target.lines,
+                                isOverallRtl = isOverallRtl,
+                                normalStyle = normalStyle,
+                                accompanimentStyle = accompanimentStyle,
+                                subLineStyle = subLineStyle,
+                                subLines = shownSubLines,
+                                subReveal = { subReveal.value },
+                                displayMode = displayMode,
+                                progressFlow = progressState,
+                                progressInitial = progressInitial,
+                                state = state,
+                                player = player,
+                                lyricsOffsetMs = lyricsOffsetMs,
+                                lyricsStyle = lyricsStyle,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
                 !target.plainLyrics.isNullOrBlank() -> ModernPlainLyricsView(
                     plainLyrics = target.plainLyrics,
                     lyricsFontScale = fontScale,
-                    onLongClick = onLongClickShare?.let { { it(-1) } },
+                    lyricsFont = lyricsFont,
+                    lyricsCustomFontPath = lyricsCustomFontPath,
                     modifier = Modifier.fillMaxSize(),
                 )
                 else -> LyricsSignatureStatus(SignatureMode.NotFound, onRetry)
@@ -321,22 +342,18 @@ internal fun PlayerLyricsActions(
     primaryColor: Color,
     onOpenFullLyrics: () -> Unit,
     onLyricsFontScaleChange: (Float) -> Unit,
+    onOpenLyricsFontStyle: () -> Unit,
     onOpenLyricsOffset: (() -> Unit)?,
     lyricsProviderStatuses: Map<LyricsProvider, LyricsSyncType>,
     onProbeLyricsProviders: (() -> Unit)?,
     onSelectLyricsProvider: ((LyricsProvider) -> Unit)?,
     onTryAnotherLyricsSource: (() -> Unit)?,
+    spotifyCanvasEnabledForTrack: Boolean = true,
+    onToggleSpotifyCanvasForTrack: (Boolean) -> Unit = {},
 ) {
     var showOptions by remember { mutableStateOf(false) }
     var showSource by rememberSaveable { mutableStateOf(false) }
     var showShare by rememberSaveable { mutableStateOf(false) }
-    var shareLineIndex by rememberSaveable { mutableIntStateOf(-1) }
-    LaunchedEffect(ui.shareRequestLineIndex) {
-        val req = ui.shareRequestLineIndex ?: return@LaunchedEffect
-        shareLineIndex = req
-        showShare = true
-        ui.shareRequestLineIndex = null
-    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         LyricsGlassButton(Icons.Rounded.Fullscreen, "Fullscreen lyrics", onOpenFullLyrics)
         Spacer(Modifier.width(10.dp))
@@ -351,18 +368,18 @@ internal fun PlayerLyricsActions(
             canShareLyrics = lyricsState is LyricsUiState.Success &&
                 !lyricsState.isInstrumental &&
                 (lyricsState.lines.any { it.text.isNotBlank() } || !lyricsState.plainLyrics.isNullOrBlank()),
-            onShareLyrics = {
-                shareLineIndex = -1
-                showShare = true
-            },
+            onShareLyrics = { showShare = true },
             lyricsFontScale = ui.fontScale,
             onLyricsFontScaleChange = {
                 ui.fontScale = it
                 onLyricsFontScaleChange(it)
             },
             onLyricsFontScalePreview = { ui.fontScale = it },
+            onOpenLyricsFontStyle = onOpenLyricsFontStyle,
             displayMode = ui.displayMode,
             translationAvailable = ui.lines != null,
+            spotifyCanvasEnabledForTrack = spotifyCanvasEnabledForTrack,
+            onToggleSpotifyCanvasForTrack = onToggleSpotifyCanvasForTrack,
             onToggleTranslation = { ui.toggle(LyricsDisplayMode.Translated) },
             onToggleRomanization = { ui.toggle(LyricsDisplayMode.Romanized) },
             lyricsOffsetMs = lyricsOffsetMs,
@@ -392,33 +409,20 @@ internal fun PlayerLyricsActions(
         // A share session keeps the song and line it opened with while playback moves on.
         val snapshot = remember {
             val lines = (lyricsState as? LyricsUiState.Success)?.lines.orEmpty()
-            val activeIndex = when {
-                shareLineIndex >= 0 -> shareLineIndex
-                lines.isNotEmpty() -> activeLineIndex(lines, progressState.value.positionMs + lyricsOffsetMs)
-                else -> -1
-            }
             buildLyricsSnapshot(
                 lyricsState,
                 TrackInfo(track.title, track.artist, track.artworkUrl, resolvedArtworkUrl),
-                activeIndex,
+                if (lines.isNotEmpty()) activeLineIndex(lines, progressState.value.positionMs + lyricsOffsetMs) else -1,
             )
         }
         if (snapshot != null) {
-            ShareLyricsDialog(
-                snapshot = snapshot,
-                onDismiss = {
-                    showShare = false
-                    shareLineIndex = -1
-                },
-                primaryColor = primaryColor,
-            )
+            ShareLyricsDialog(snapshot = snapshot, onDismiss = { showShare = false }, primaryColor = primaryColor)
         }
     }
 }
 
 @Composable
 private fun LyricsGlassButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
-    val playerForeground = LocalPlayerForeground.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -437,8 +441,8 @@ private fun LyricsGlassButton(icon: ImageVector, contentDescription: String, onC
             }
             .clip(CircleShape)
             .liquidGlassChrome(CircleShape, LocalLiquidGlass.current, LiquidGlassPreset.FloatingControls, interactionSource = interaction)
-            .background(liquidGlassContainerColor(playerForeground.copy(alpha = 0.14f))),
+            .background(liquidGlassContainerColor(Color.White.copy(alpha = 0.14f))),
     ) {
-        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(24.dp), tint = playerForeground.copy(alpha = 0.90f))
+        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(24.dp), tint = Color.White.copy(alpha = 0.90f))
     }
 }

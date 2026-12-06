@@ -15,13 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material3.Card
@@ -54,12 +51,17 @@ import com.lastwave.app.ui.player.MiniPlayerAwareSnackbarHost
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lastwave.app.data.addon.AddonHealth
+import com.lastwave.app.data.addon.AddonProtocol
 
 /**
  * Settings -> Provider Modules & Addons.
@@ -76,12 +78,14 @@ fun ModulesScreen(
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val preferModules by viewModel.preferModules.collectAsStateWithLifecycle()
     val httpAddons by viewModel.httpAddons.collectAsStateWithLifecycle()
-    val addonRace by viewModel.addonRace.collectAsStateWithLifecycle()
     val addonHealthMap by viewModel.addonHealthMap.collectAsStateWithLifecycle()
+    val jioSaavnEnabled by viewModel.jioSaavnEnabled.collectAsStateWithLifecycle()
 
     var showAddonDialog by remember { mutableStateOf(false) }
     var editingAddonId by remember { mutableStateOf<String?>(null) }
     var addonInputText by remember { mutableStateOf("") }
+    var addonProtocolInput by remember { mutableStateOf(AddonProtocol.LASTWAVE) }
+    var expandedQualityAddonId by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
 
     // "*/*": providers misreport .lwp as octet-stream; real validation
@@ -117,6 +121,26 @@ fun ModulesScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Spacer(Modifier.height(14.dp))
+                    Text("Addon protocol", style = MaterialTheme.typography.labelLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = addonProtocolInput == AddonProtocol.LASTWAVE,
+                            onClick = { addonProtocolInput = AddonProtocol.LASTWAVE },
+                        )
+                        Text("LastWave")
+                        Spacer(Modifier.width(18.dp))
+                        RadioButton(
+                            selected = addonProtocolInput == AddonProtocol.BITCHORD,
+                            onClick = { addonProtocolInput = AddonProtocol.BITCHORD },
+                        )
+                        Text("BitChord")
+                    }
+                    Text(
+                        "Choose the protocol implemented by this server. Both types can be enabled together.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             },
             confirmButton = {
@@ -124,7 +148,7 @@ fun ModulesScreen(
                     onClick = {
                         val toSave = addonInputText.trim()
                         if (toSave.isNotBlank()) {
-                            viewModel.saveAddon(editingAddonId, toSave)
+                            viewModel.saveAddon(editingAddonId, toSave, addonProtocolInput)
                             showAddonDialog = false
                         }
                     },
@@ -172,7 +196,7 @@ fun ModulesScreen(
                 )
             }
 
-            itemsIndexed(httpAddons, key = { _, it -> it.id }) { index, addon ->
+            items(httpAddons, key = { it.id }) { addon ->
                 val health = addonHealthMap[addon.id]
                 Card(
                     shape = RoundedCornerShape(20.dp),
@@ -213,6 +237,77 @@ fun ModulesScreen(
                         }
 
                         Spacer(Modifier.height(8.dp))
+                        Text(
+                            if (AddonProtocol.normalize(addon.protocol) == AddonProtocol.BITCHORD) "BitChord-compatible addon"
+                            else "LastWave-compatible addon",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        if (AddonProtocol.normalize(addon.protocol) == AddonProtocol.BITCHORD) {
+                            val qualityOptions = addon.addonSettings
+                                .firstOrNull { it.key == "quality" }
+                                ?.options.orEmpty()
+                                .mapNotNull { option -> option.stringValue?.let { value -> value to (option.labelText ?: value) } }
+                                .distinctBy { it.first }
+                            if (qualityOptions.isNotEmpty()) {
+                                androidx.compose.foundation.layout.Box {
+                                    TextButton(onClick = {
+                                        expandedQualityAddonId = if (expandedQualityAddonId == addon.id) null else addon.id
+                                    }) {
+                                        val selected = addon.pickedQuality ?: qualityOptions.first().first
+                                        Text("Quality: ${qualityOptions.firstOrNull { it.first == selected }?.second ?: selected}")
+                                    }
+                                    DropdownMenu(
+                                        expanded = expandedQualityAddonId == addon.id,
+                                        onDismissRequest = { expandedQualityAddonId = null },
+                                    ) {
+                                        qualityOptions.forEach { (value, label) ->
+                                            DropdownMenuItem(
+                                                text = { Text(label) },
+                                                onClick = {
+                                                    viewModel.setAddonQuality(addon.id, value)
+                                                    expandedQualityAddonId = null
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (addon.requiresLosslessOutput) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Treat this phone as lossless-capable", style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            "Advertises LHDC/lossless capability to the addon gate so it will return the stream; your actual Android audio route stays unchanged.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = addon.assumeLosslessOutput,
+                                        onCheckedChange = { viewModel.setAddonAssumeLosslessOutput(addon.id, it) },
+                                    )
+                                }
+                            }
+                            if (!addon.allowDownloads) {
+                                Text(
+                                    "Downloads are disabled by this addon.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (addon.requiresBitChordAuth) {
+                                Text(
+                                    "This addon requires official BitChord device verification; ForkWave cannot authenticate it.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
 
                         val statusText = when (health) {
                             is AddonHealth.Ok -> health.info ?: "Connected"
@@ -238,15 +333,6 @@ fun ModulesScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Order only matters when addons are asked one after another.
-                                if (!addonRace && httpAddons.size > 1) {
-                                    IconButton(onClick = { viewModel.moveAddon(addon.id, -1) }, enabled = index > 0) {
-                                        Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.mod_move_up_cd))
-                                    }
-                                    IconButton(onClick = { viewModel.moveAddon(addon.id, 1) }, enabled = index < httpAddons.lastIndex) {
-                                        Icon(Icons.Rounded.ArrowDownward, contentDescription = stringResource(R.string.mod_move_down_cd))
-                                    }
-                                }
                                 IconButton(
                                     onClick = { viewModel.testAddon(addon.id) },
                                     enabled = !busy,
@@ -257,6 +343,7 @@ fun ModulesScreen(
                                     onClick = {
                                         editingAddonId = addon.id
                                         addonInputText = addon.url
+                                        addonProtocolInput = AddonProtocol.normalize(addon.protocol)
                                         showAddonDialog = true
                                     },
                                 ) {
@@ -273,40 +360,12 @@ fun ModulesScreen(
                 }
             }
 
-            if (httpAddons.size > 1) {
-                item {
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        ),
-                    ) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(if (addonRace) R.string.mod_addon_race else R.string.mod_addon_order),
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(
-                                    stringResource(if (addonRace) R.string.mod_addon_race_desc else R.string.mod_addon_order_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Switch(checked = addonRace, onCheckedChange = viewModel::setAddonRace)
-                        }
-                    }
-                }
-            }
-
             item {
                 Card(
                     onClick = {
                         editingAddonId = null
                         addonInputText = ""
+                        addonProtocolInput = AddonProtocol.LASTWAVE
                         showAddonDialog = true
                     },
                     shape = RoundedCornerShape(20.dp),
@@ -336,6 +395,46 @@ fun ModulesScreen(
                 }
             }
 
+
+            // --- Built-in streaming source ---
+            item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("JioSaavn", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (jioSaavnEnabled) {
+                                    "Enabled • JioSaavn is available after your configured addons"
+                                } else {
+                                    "Disabled • enable to allow JioSaavn as a playback fallback"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = jioSaavnEnabled,
+                            onCheckedChange = viewModel::setJioSaavnEnabled,
+                        )
+                    }
+                }
+            }
 
             // --- Section 2: Local .lwp Packages ---
             item {

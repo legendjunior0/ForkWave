@@ -7,15 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
-
-@Serializable
-data class SavedAccentPreset(val name: String, val hex: String)
 
 enum class AccentMode(val storageValue: String) {
     MANUAL("manual"),
@@ -56,8 +49,7 @@ data class ThemePrefs(
     /** Dedicated LastWave Signature Theme inspired by the app logo icon (#C9FB00 & #012226). */
     val lastWaveTheme: Boolean = false,
     val useLegacyColors: Boolean = true,
-    val appIcon: AppIcon = AppIcon.DEFAULT,
-    val savedAccentPresets: List<SavedAccentPreset> = emptyList(),
+    val appIcon: AppIcon = AppIcon.BLACK,
 )
 
 @Singleton
@@ -77,7 +69,6 @@ class ThemePreferences @Inject constructor(
         val LASTWAVE_THEME = booleanPreferencesKey("lw_lastwave_theme")
         val USE_LEGACY_COLORS = booleanPreferencesKey("lw_useLegacyColors")
         val APP_ICON = stringPreferencesKey("lw_app_icon")
-        val SAVED_ACCENT_PRESETS = stringPreferencesKey("lw_saved_accent_presets")
     }
 
     val prefs: Flow<ThemePrefs> = dataStore.data
@@ -96,11 +87,6 @@ class ThemePreferences @Inject constructor(
                 lastWaveTheme = p.readSafely(Keys.LASTWAVE_THEME) ?: false,
                 useLegacyColors = true,
                 appIcon = AppIcon.fromId(p.readSafely(Keys.APP_ICON)),
-                savedAccentPresets = runCatching {
-                    Json.decodeFromString<List<SavedAccentPreset>>(
-                        p.readSafely(Keys.SAVED_ACCENT_PRESETS).orEmpty(),
-                    )
-                }.getOrDefault(emptyList()),
             )
         }
 
@@ -114,32 +100,6 @@ class ThemePreferences @Inject constructor(
             it[Keys.ACCENT_LIGHT] = light
             it[Keys.ACCENT_MODE] = AccentMode.MANUAL.storageValue
             it[Keys.LASTWAVE_THEME] = false
-        }
-    }
-
-    suspend fun saveAccentPreset(preset: SavedAccentPreset) {
-        dataStore.edit { preferences ->
-            val current = runCatching {
-                Json.decodeFromString<List<SavedAccentPreset>>(
-                    preferences[Keys.SAVED_ACCENT_PRESETS].orEmpty(),
-                )
-            }.getOrDefault(emptyList())
-            preferences[Keys.SAVED_ACCENT_PRESETS] = Json.encodeToString(
-                current.filterNot { it.name.equals(preset.name, ignoreCase = true) } + preset,
-            )
-        }
-    }
-
-    suspend fun deleteAccentPreset(name: String) {
-        dataStore.edit { preferences ->
-            val current = runCatching {
-                Json.decodeFromString<List<SavedAccentPreset>>(
-                    preferences[Keys.SAVED_ACCENT_PRESETS].orEmpty(),
-                )
-            }.getOrDefault(emptyList())
-            preferences[Keys.SAVED_ACCENT_PRESETS] = Json.encodeToString(
-                current.filterNot { it.name.equals(name, ignoreCase = true) },
-            )
         }
     }
 

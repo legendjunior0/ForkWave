@@ -58,7 +58,6 @@ fun StaticArtworkHero(
         ImageRequest.Builder(context)
             .data(displayUrl)
             .crossfade(350)
-            .allowHardware(true)
             .build()
     }
 

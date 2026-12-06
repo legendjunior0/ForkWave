@@ -1,9 +1,6 @@
 package com.lastwave.app.ui.shell
 
 import android.os.Build
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -45,8 +42,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -56,11 +51,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
 import com.lastwave.app.R
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -144,6 +142,9 @@ import com.lastwave.app.ui.common.AmbientAnimationsGate
 import com.lastwave.app.ui.common.ExpressiveMotion
 import com.lastwave.app.ui.common.PredictiveBackScreen
 import com.lastwave.app.ui.common.adaptiveContentWidth
+import com.lastwave.app.data.local.RecommendationSource
+import com.lastwave.app.ui.settings.RecommendationSourceDialog
+import com.lastwave.app.ui.settings.YouTubeChannelSheet
 import com.lastwave.app.ui.feed.FeedScreen
 import com.lastwave.app.ui.home.HomeScreen
 import com.lastwave.app.ui.player.LocalChromeCollapse
@@ -172,6 +173,7 @@ import com.lastwave.app.ui.theme.isLiquidGlassBackdropSupported
 import com.lastwave.app.ui.theme.liquidGlassSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Job
 import io.github.fletchmckee.liquid.liquefiable
 import io.github.fletchmckee.liquid.rememberLiquidState
@@ -183,10 +185,62 @@ class MainShellViewModel @Inject constructor(
     val appUpdateManager: com.lastwave.app.data.update.AppUpdateManager,
     val ytAuthManager: com.lastwave.app.data.ytmusic.YtMusicAuthManager,
     val settingsPreferences: com.lastwave.app.data.local.SettingsPreferences,
+    private val innerTube: com.lastwave.app.data.music.InnerTubeMusicApi,
+    private val spotifyPreferences: com.lastwave.app.data.spotify.SpotifyPreferences,
 ) : ViewModel() {
     val updateInfo = appUpdateManager.updateInfo
     val ytConnection = ytAuthManager.connection
     val settings = settingsPreferences.settings
+    val spotifyConnected = spotifyPreferences.isConnected
+    private val _quickYtChannels = kotlinx.coroutines.flow.MutableStateFlow<List<com.lastwave.app.data.music.YtChannelOption>>(emptyList())
+    val quickYtChannels = _quickYtChannels
+    private val _quickYtChannelsLoading = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val quickYtChannelsLoading = _quickYtChannelsLoading
+    fun loadQuickYtChannels() {
+        if (_quickYtChannelsLoading.value) return
+        viewModelScope.launch {
+            _quickYtChannelsLoading.value = true
+            try { _quickYtChannels.value = innerTube.fetchAvailableChannels() }
+            finally { _quickYtChannelsLoading.value = false }
+        }
+    }
+    fun selectQuickYtChannel(channel: com.lastwave.app.data.music.YtChannelOption) {
+        viewModelScope.launch {
+            ytAuthManager.selectChannel(channel)
+            _quickYtChannels.value = _quickYtChannels.value.map {
+                it.copy(isActive = it.channelId == channel.channelId &&
+                    it.authUserIndex == channel.authUserIndex && it.pageId == channel.pageId)
+            }
+        }
+    }
+    fun setQuickRecommendationSource(source: RecommendationSource) {
+        viewModelScope.launch {
+            if (source != RecommendationSource.SPOTIFY || spotifyPreferences.isConnected.first()) {
+                settingsPreferences.setRecommendationSource(source)
+            }
+        }
+    }
+    private val _accountCycle = kotlinx.coroutines.flow.MutableStateFlow<List<com.lastwave.app.data.music.YtChannelOption>>(emptyList())
+
+    fun cycleYouTubeAccount(direction: Int) {
+        viewModelScope.launch {
+            val options = _accountCycle.value.ifEmpty {
+                innerTube.fetchAvailableChannels().also { _accountCycle.value = it }
+            }
+            if (options.size < 2) return@launch
+            val current = ytAuthManager.connection.value
+            val index = options.indexOfFirst {
+                it.pageId == current.pageId &&
+                    it.channelId == current.onBehalfOfUser &&
+                    it.authUserIndex == current.authUserIndex
+            }.let { if (it < 0) 0 else it }
+            val nextIndex = (index + direction).mod(options.size)
+            ytAuthManager.selectChannel(options[nextIndex])
+            _accountCycle.value = options.mapIndexed { i, option ->
+                option.copy(isActive = i == nextIndex)
+            }
+        }
+    }
 
     fun dismissUpdate(version: String) {
         appUpdateManager.dismissUpdate(version)
@@ -297,23 +351,18 @@ fun MainShell(
     val musicPlayer = com.lastwave.app.ui.player.LocalMusicPlayer.current
     var showAccountMenu by remember { mutableStateOf(false) }
     var showJamSheet by remember { mutableStateOf(false) }
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var showCustomTimerDialog by remember { mutableStateOf(false) }
+    var customDurationText by remember { mutableStateOf("") }
     val ytConnection by mainShellViewModel.ytConnection.collectAsStateWithLifecycle()
     val settings by mainShellViewModel.settings.collectAsStateWithLifecycle(initialValue = null)
+    val quickYtChannels by mainShellViewModel.quickYtChannels.collectAsStateWithLifecycle()
+    val quickYtChannelsLoading by mainShellViewModel.quickYtChannelsLoading.collectAsStateWithLifecycle()
+    val spotifyConnected by mainShellViewModel.spotifyConnected.collectAsStateWithLifecycle(initialValue = false)
+    var showQuickYtChannelSheet by remember { mutableStateOf(false) }
+    var showRecommendationSourceDialog by remember { mutableStateOf(false) }
     var promptDismissedThisSession by rememberSaveable { mutableStateOf(false) }
     var joinSupportDismissedThisSession by rememberSaveable { mutableStateOf(false) }
-
-    val profileImageViewModel: com.lastwave.app.ui.home.ProfileImageViewModel = hiltViewModel()
-    val customProfileImage by profileImageViewModel.image.collectAsStateWithLifecycle()
-    val profileImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            profileImageViewModel.savePickedImage(context, uri) {
-                android.widget.Toast.makeText(context, "Unable to read this image", android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
 
     val currentSettings = settings
     val shouldShowJoinSupport = currentSettings != null &&
@@ -428,26 +477,25 @@ fun MainShell(
 
     Box(Modifier.fillMaxSize()) {
         val feedIndex = tabs.indexOf(MainTab.FEED)
-        // Warm adjacent tabs after the launch frame, then retain them. Waiting for
-        // the first tap to compose both made the dock's selection visibly stall.
-        var warmedTabCount by remember { mutableIntStateOf(0) }
-        LaunchedEffect(Unit) {
-            delay(100)
-            warmedTabCount = tabs.size - 1
-        }
-        val retainedTabCount = if (selectedTabIndex != feedIndex || pagerState.isScrollInProgress) {
-            tabs.size - 1
-        } else warmedTabCount
+        // Composing Stats and Playlists on the launch frame (plus their own
+        // loads recomposing them) froze the Feed's first load for seconds on
+        // slower phones. Add them once the user leaves the Feed, then keep every
+        // tab: tab handlers set selectedTabIndex before scrolling, so the jump
+        // frame already composes all of them and a dock jump back to Feed never
+        // disposes and rebuilds it.
+        var composeAllTabs by remember { mutableStateOf(false) }
+        val allTabs = composeAllTabs || selectedTabIndex != feedIndex || pagerState.isScrollInProgress
+        if (allTabs) LaunchedEffect(Unit) { composeAllTabs = true }
         HorizontalPager(
             state = pagerState,
-            beyondViewportPageCount = retainedTabCount,
+            beyondViewportPageCount = if (allTabs) tabs.size - 1 else 0,
             modifier = Modifier.fillMaxSize()
                 .then(if (chromeCollapse != null) Modifier.nestedScroll(chromeCollapse.connection) else Modifier)
                 .then(
                 if (navigationLiquidState != null) {
-                    // Kept attached while KeptShell is offscreen to avoid tearing down and
-                    // recomposing the entire pager whenever Settings or a sub-route pushes/pops.
-                    Modifier.liquefiable(navigationLiquidState).background(backgroundColor)
+                    // The liquid source re-renders the whole pager offscreen each frame for the
+                    // bar to refract; skip it while the bar is hidden.
+                    (if (isCurrent()) Modifier.liquefiable(navigationLiquidState) else Modifier).background(backgroundColor)
                 } else {
                     Modifier.liquidGlassSource(if (navGlass) navigationBackdrop else null)
                 },
@@ -529,7 +577,7 @@ fun MainShell(
                 feedTapEvents.tryEmit(Unit)
             } else {
                 if (index != selectedTabIndex) selectedTabIndex = index
-                scope.launch { pagerState.scrollToPage(index) }
+                scope.launch { pagerState.animateScrollToPage(index) }
             }
             Unit
         }
@@ -552,7 +600,8 @@ fun MainShell(
             selectedTabIndex = index
             liquidNavigationJob = scope.launch {
                 try {
-                    pagerState.scrollToPage(index)
+                    if (returnedFromDetail) pagerState.scrollToPage(index)
+                    else pagerState.animateScrollToPage(index)
                 } finally {
                     // A previous canceled request must not reset a newer target.
                     // Also reconcile when a content swipe interrupts this request.
@@ -569,21 +618,12 @@ fun MainShell(
             selectLiquidTab(index, refreshIfSelected = false)
         }
 
-        val tabLabels = tabs.map { androidx.compose.ui.res.stringResource(it.labelRes) }
-        val liquidItems = remember(tabs, tabLabels) {
-            tabs.mapIndexed { idx, tab ->
-                LiquidNavigationItem(
-                    label = tabLabels[idx],
-                    icon = tab.icon(),
-                )
-            }
-        }
         val currentIsCurrent by androidx.compose.runtime.rememberUpdatedState(isCurrent)
-        androidx.compose.runtime.DisposableEffect(navigationBackdrop, navigationLiquidState, tabs, hideNavTabs, liquidItems) {
+        androidx.compose.runtime.DisposableEffect(navigationBackdrop, navigationLiquidState, tabs, hideNavTabs) {
             if (!hideNavTabs) {
                 bottomNavSlot.value = { material3NavigationEnabled ->
-                    // Placement follows the current destination so the dock returns
-                    // immediately when a detail screen starts closing.
+                    // Placed only once Home has settled: during the back slide the bar and its
+                    // liquid source doubled the GPU work of every frame.
                     Box(
                         Modifier.fillMaxSize().layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
@@ -598,9 +638,15 @@ fun MainShell(
                         val pillModifier = Modifier.align(Alignment.BottomStart).collapsedNavPill(collapseProgress)
                         val expand = { collapse?.expand(); Unit }
                         if (navigationLiquidState != null) {
+                            val items = tabs.map { tab ->
+                                LiquidNavigationItem(
+                                    label = androidx.compose.ui.res.stringResource(tab.labelRes),
+                                    icon = tab.icon(),
+                                )
+                            }
                             LiquidNavigationBar(
                                 liquidState = navigationLiquidState,
-                                items = liquidItems,
+                                items = items,
                                 selectedIndex = currentSelectedIndex,
                                 onSelect = currentOnLiquidSelect,
                                 onScrubSelect = currentOnScrubSelect,
@@ -611,7 +657,7 @@ fun MainShell(
                                     LiquidNavigationStyle.Tabs
                                 },
                             )
-                            LiquidNavigationPill(navigationLiquidState, liquidItems[currentSelectedIndex], expand, pillModifier)
+                            LiquidNavigationPill(navigationLiquidState, items[currentSelectedIndex], expand, pillModifier)
                         } else {
                             FloatingNavBar(
                                 backdrop = navigationBackdrop,
@@ -632,6 +678,33 @@ fun MainShell(
         }
     }
 
+    if (showQuickYtChannelSheet) {
+        YouTubeChannelSheet(
+            channels = quickYtChannels,
+            isLoading = quickYtChannelsLoading,
+            selectedChannelId = ytConnection.onBehalfOfUser,
+            selectedAuthUser = ytConnection.authUserIndex,
+            selectedPageId = ytConnection.pageId,
+            onReload = mainShellViewModel::loadQuickYtChannels,
+            onSelect = {
+                mainShellViewModel.selectQuickYtChannel(it)
+                showQuickYtChannelSheet = false
+            },
+            onDismiss = { showQuickYtChannelSheet = false },
+        )
+    }
+    if (showRecommendationSourceDialog) {
+        RecommendationSourceDialog(
+            current = settings?.recommendationSource ?: RecommendationSource.YOUTUBE_MUSIC,
+            spotifyConnected = spotifyConnected,
+            onSelect = {
+                mainShellViewModel.setQuickRecommendationSource(it)
+                showRecommendationSourceDialog = false
+            },
+            onDismiss = { showRecommendationSourceDialog = false },
+        )
+    }
+
     if (showAccountMenu) {
         ModalBottomSheet(
             onDismissRequest = { showAccountMenu = false },
@@ -641,7 +714,6 @@ fun MainShell(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(com.lastwave.app.ui.common.GroupGap),
@@ -660,54 +732,6 @@ fun MainShell(
                     )
                     IconButton(onClick = { showAccountMenu = false }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close")
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.Start),
-                ) {
-                    com.lastwave.app.ui.home.ProfileAvatar(
-                        avatarUrl = ytConnection.photoUrl.takeIf { ytConnection.isConnected },
-                        modifier = Modifier.size(64.dp),
-                    )
-                    Column(
-                        horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { profileImagePicker.launch(arrayOf("image/*")) }
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Text(
-                                text = "Change profile picture",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = customProfileImage != null) {
-                                    profileImageViewModel.resetImage(context)
-                                }
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Text(
-                                text = "Reset",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (customProfileImage != null) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                },
-                            )
-                        }
                     }
                 }
 
@@ -747,7 +771,52 @@ fun MainShell(
                     }
                 }
 
-                // 2. Jam
+                // 2. Switch YouTube account/channel — reuses the Settings channel picker.
+                Surface(
+                    onClick = {
+                        mainShellViewModel.loadQuickYtChannels()
+                        showQuickYtChannelSheet = true
+                        showAccountMenu = false
+                    },
+                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.MIDDLE),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Group, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Switch account", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("Choose another YouTube Music channel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                // 3. Recommendation provider — the same source selector used in Settings.
+                Surface(
+                    onClick = {
+                        showRecommendationSourceDialog = true
+                        showAccountMenu = false
+                    },
+                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.MIDDLE),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Recommendations", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("Switch recommendation source", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                // 4. Jam
                 Surface(
                     onClick = {
                         showAccountMenu = false
@@ -783,7 +852,7 @@ fun MainShell(
                     }
                 }
 
-                // 3. Listening stats
+                // 5. Listening stats
                 Surface(
                     onClick = {
                         showAccountMenu = false
@@ -819,7 +888,7 @@ fun MainShell(
                     }
                 }
 
-                // 4. Cast
+                // 6. Cast
                 val castAvailable = remember(musicPlayer) { musicPlayer.initializeCast() }
                 var routeButton by remember { mutableStateOf<androidx.mediarouter.app.MediaRouteButton?>(null) }
                 Surface(
@@ -828,7 +897,7 @@ fun MainShell(
                         if (castAvailable) routeButton?.performClick()
                         else android.widget.Toast.makeText(context, context.getString(R.string.cast_unavailable), android.widget.Toast.LENGTH_SHORT).show()
                     },
-                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.BOTTOM),
+                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.MIDDLE),
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -871,6 +940,41 @@ fun MainShell(
                     }
                 }
 
+                // 7. Sleep timer
+                Surface(
+                    onClick = {
+                        showAccountMenu = false
+                        showSleepTimerDialog = true
+                    },
+                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.BOTTOM),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Bedtime,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Sleep timer", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("Stop playback automatically", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
         }
     }
@@ -878,6 +982,84 @@ fun MainShell(
     if (showJamSheet) {
         com.lastwave.app.ui.jam.LastWaveJamSheet(
             onDismiss = { showJamSheet = false },
+        )
+    }
+
+    if (showSleepTimerDialog) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showSleepTimerDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Sleep timer",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                showSleepTimerDialog = false
+                                showCustomTimerDialog = true
+                            },
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Custom timer")
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    listOf(0, 15, 30, 45, 60).forEach { minutes ->
+                        TextButton(
+                            onClick = {
+                                musicPlayer.setSleepTimerMinutes(minutes)
+                                showSleepTimerDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                if (minutes == 0) "Turn timer off" else "$minutes minutes",
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCustomTimerDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomTimerDialog = false },
+            title = { Text("Set Custom Timer") },
+            text = {
+                OutlinedTextField(
+                    value = customDurationText,
+                    onValueChange = { customDurationText = it.filter(Char::isDigit).take(4) },
+                    label = { Text("Duration (minutes)") },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = customDurationText.toIntOrNull()?.let { it > 0 } == true,
+                    onClick = {
+                        val mins = customDurationText.toIntOrNull() ?: 0
+                        if (mins > 0) musicPlayer.setSleepTimerMinutes(mins)
+                        showCustomTimerDialog = false
+                    },
+                ) { Text("Set timer") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomTimerDialog = false }) {
+                    Text("Cancel")
+                }
+            },
         )
     }
 }
@@ -909,7 +1091,7 @@ private fun FloatingNavBar(
                     val selected = selectedIndex == index
                     NavigationBarItem(
                         selected = selected,
-                        onClick = { onSelect(index) },
+                        onClick = remember(index) { { onSelect(index) } },
                         icon = { Icon(tab.icon(selected), contentDescription = null) },
                         label = {
                             Text(
@@ -969,7 +1151,7 @@ private fun FloatingNavBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     tabs.forEachIndexed { index, tab ->
-                        val onClick = { onSelect(index) }
+                        val onClick = remember(index) { { onSelect(index) } }
                         val selected = selectedIndex == index
                         val indicatorColor by animateColorAsState(
                             targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(
@@ -1096,7 +1278,7 @@ private fun FloatingNavBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     tabs.forEachIndexed { index, tab ->
-                        val onClick = { onSelect(index) }
+                        val onClick = remember(index) { { onSelect(index) } }
                         FloatingNavItem(
                             label = androidx.compose.ui.res.stringResource(tab.labelRes),
                             icon = tab.icon(),

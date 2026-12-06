@@ -15,7 +15,6 @@ import com.lastwave.app.data.local.MiscSettings
 import com.lastwave.app.data.local.SettingsPreferences
 import com.lastwave.app.data.local.ThemePreferences
 import com.lastwave.app.data.local.ThemePrefs
-import com.lastwave.app.data.local.SavedAccentPreset
 import com.lastwave.app.ui.theme.Md3SchemeBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -327,14 +326,9 @@ class ThemeRepository @Inject constructor(
             hideNavTabs = false,
             isLastWaveTheme = false,
             useLegacyColors = true,
-            appIcon = AppIcon.DEFAULT,
+            appIcon = AppIcon.BLACK,
         ),
     )
-
-    val savedAccentPresets: StateFlow<List<SavedAccentPreset>> = themePreferences.prefs
-        .map { it.savedAccentPresets }
-        .distinctUntilChanged()
-        .stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
 
     suspend fun setThemeMode(mode: ThemeMode) {
         themePreferences.setThemeMode(mode)
@@ -351,7 +345,15 @@ class ThemeRepository @Inject constructor(
 
     /** Startup heal: leaves exactly the saved icon's launcher alias enabled. */
     suspend fun reconcileAppIcon() {
-        val icon = themePreferences.prefs.first().appIcon
+        // Older installs persisted DEFAULT (the green launcher icon). Make the
+        // existing black LastWave mark the default without removing icon choices.
+        val storedIcon = themePreferences.prefs.first().appIcon
+        val icon = if (storedIcon == AppIcon.DEFAULT) {
+            themePreferences.setAppIcon(AppIcon.BLACK)
+            AppIcon.BLACK
+        } else {
+            storedIcon
+        }
         AppIconManager.reconcile(context, icon)
     }
 
@@ -360,14 +362,6 @@ class ThemeRepository @Inject constructor(
     suspend fun setManualAccent(color: Color) {
         val hex = color.toHex()
         themePreferences.setManualAccent(hex, hex)
-    }
-
-    suspend fun saveAccentPreset(preset: SavedAccentPreset) {
-        themePreferences.saveAccentPreset(preset)
-    }
-
-    suspend fun deleteAccentPreset(name: String) {
-        themePreferences.deleteAccentPreset(name)
     }
 
     suspend fun setMode(mode: AccentMode) {

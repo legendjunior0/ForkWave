@@ -17,7 +17,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Target audio playback and known music players without requiring QUERY_ALL_PACKAGES -->
@@ -66,8 +65,8 @@
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:appCategory="audio"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:icon="@mipmap/ic_launcher_black"
+        android:roundIcon="@mipmap/ic_launcher_round_black"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.LastWave.Splash"
@@ -81,9 +80,6 @@
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
             android:value="com.lastwave.app.playback.cast.LastWaveCastOptionsProvider" />
-        <meta-data
-            android:name="com.google.android.gms.wearable.WEARABLE_CAPABILITY_RESOURCE"
-            android:resource="@array/android_wear_capabilities" />
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
@@ -185,6 +181,31 @@
                 <data android:mimeType="audio/dff" />
             </intent-filter>
 
+            <!-- Local DSD files by file extension / generic MIME ("Open With" from Files / file managers) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:pathSuffix=".dsf" />
+                <data android:pathSuffix=".DSF" />
+                <data android:pathSuffix=".dff" />
+                <data android:pathSuffix=".DFF" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="*/*" />
+                <data android:pathSuffix=".dsf" />
+                <data android:pathSuffix=".DSF" />
+                <data android:pathSuffix=".dff" />
+                <data android:pathSuffix=".DFF" />
+            </intent-filter>
+
             <!-- Share target for music links & song titles -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -200,8 +221,8 @@
             android:name=".MainActivity"
             android:enabled="true"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher_round"
+            android:icon="@mipmap/ic_launcher_black"
+            android:roundIcon="@mipmap/ic_launcher_round_black"
             android:label="@string/app_name"
             android:targetActivity=".MainShellActivity">
             <intent-filter>
@@ -214,8 +235,8 @@
             android:name=".MainActivityDefault"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher_round"
+            android:icon="@mipmap/ic_launcher_black"
+            android:roundIcon="@mipmap/ic_launcher_round_black"
             android:label="@string/app_name"
             android:targetActivity=".MainShellActivity">
             <intent-filter>
@@ -267,17 +288,11 @@
         </activity-alias>
 
 
-        <!-- Android Auto reads bounded cached artwork through opaque, read-only content URIs. -->
-        <provider
-            android:name=".playback.auto.AndroidAutoArtworkProvider"
-            android:authorities="${applicationId}.auto.artwork"
-            android:exported="true" />
-
         <!-- Native background music player service -->
         <service
             android:name=".playback.MusicPlaybackService"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_black"
             android:label="@string/app_name"
             android:stopWithTask="false"
             android:foregroundServiceType="mediaPlayback">
@@ -291,26 +306,11 @@
             </intent-filter>
         </service>
 
-        <!-- Wearable Data Layer Listener for Wear OS communication -->
-        <service
-            android:name=".sync.PhoneWearableListenerService"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
-                <data android:scheme="wear" android:host="*" android:pathPrefix="/lastwave" />
-            </intent-filter>
-        </service>
-
         <!-- Foreground service required on Android 10+ (and enforced on API 34+) for internal playback capture via MediaProjection -->
         <service
             android:name=".data.recognition.AudioPlaybackCaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
-
-        <service
-            android:name=".data.scrobbler.LastFmTransferService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
 
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"

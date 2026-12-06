@@ -3,7 +3,6 @@
 package com.lastwave.app.ui.player
 
 import com.lastwave.app.data.local.SeekbarStyle
-import com.lastwave.app.ui.support.SupportPromptHost
 import com.lastwave.app.ui.player.automix.rememberAutoMixWaveforms
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -560,7 +559,6 @@ fun PlayerHost(
     } else {
         14.dp
     }
-    SupportPromptHost(artworkVisible = expanded && currentTab == FullPlayerTab.NOW_PLAYING && !playerLyrics) {
     CompositionLocalProvider(
         LocalMusicPlayer provides viewModel.player,
         LocalAddToPlaylist provides requestAddToPlaylist,
@@ -781,7 +779,6 @@ fun PlayerHost(
             )
         }
     }
-    }
 }
 
 @Composable
@@ -821,25 +818,30 @@ internal fun ExpandedPlayer(
         seekbarStyle = settings.seekbarStyle,
         wavySeekbarEnabled = settings.wavySeekbarEnabled,
         nowPlayingBackgroundStyle = settings.nowPlayingBackgroundStyle,
-        nowPlayingDesign = settings.nowPlayingDesign,
-        musicVideoFullBleed = settings.musicVideoFullBleed,
         nowPlayingMonetMode = settings.nowPlayingMonetMode,
         nowPlayingMonetColorHex = settings.nowPlayingMonetColorHex,
         rotatingBackgroundEnabled = settings.rotatingBackgroundEnabled,
+        lyricsRotatingBackgroundEnabled = settings.lyricsRotatingBackgroundEnabled,
         fluidBeatSyncEnabled = settings.fluidBeatSyncEnabled,
         lyricsOffsetMs = lyricsOffsetMs,
         onSetLyricsOffsetMs = viewModel::setLyricsOffsetMs,
         lyricsFontScale = settings.lyricsFontScale,
         onSetLyricsFontScale = viewModel::setLyricsFontScale,
+        lyricsFont = settings.lyricsFont,
+        onSetLyricsFont = viewModel::setLyricsFont,
+        lyricsCustomFontPath = settings.importedLyricsFonts
+            .firstOrNull { it.id == settings.selectedLyricsCustomFontId }?.filePath,
+        onOpenLyricsFontStyle = viewModel::navigateToLyricsFontStyle,
         lyricsCentered = settings.lyricsCentered,
         onSetLyricsCentered = viewModel::setLyricsCentered,
         lyricsButtonsAutoHideSeconds = settings.lyricsButtonsAutoHideSeconds,
         translationLanguage = settings.translationLanguage,
-        nowPlayingMiniLyricsEnabled = settings.nowPlayingMiniLyricsEnabled,
         canvas = canvas,
-        canvasEnabled = settings.canvasEnabled,
+        canvasEnabled = settings.canvasEnabled && currentTrack?.let { viewModel.spotifyCanvasTrackKey(it) !in settings.canvasDisabledTrackKeys } == true,
+        onToggleSpotifyCanvasForTrack = { enabled -> currentTrack?.let { viewModel.setSpotifyCanvasForTrack(it, enabled) } },
         canvasFullBleedEnabled = settings.canvasFullBleed,
         canvasGradientBlurEnabled = settings.canvasGradientBlurEnabled,
+        showAutoEqInVolumePanel = settings.showAutoEqInVolumePanel,
         currentTab = currentTab,
         onTabChange = onTabChange,
         playerLyrics = playerLyrics,
