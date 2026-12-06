@@ -633,6 +633,7 @@ private fun finishReport(
         i.systemVolumeFixed -> "Hardware-controlled volume • Android level unavailable"
         i.systemVolumeMax > 0 -> {
             val current = i.systemVolume.coerceIn(0, i.systemVolumeMax)
+            // Round the system volume percentage for stable signal-path text.
             val percent = (current * 100.0 / i.systemVolumeMax).roundToInt()
             if (current == 0) "$current/${i.systemVolumeMax} (Muted)"
             else "$current/${i.systemVolumeMax} ($percent%)"
