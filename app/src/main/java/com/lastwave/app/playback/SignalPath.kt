@@ -23,6 +23,7 @@ package com.lastwave.app.playback
 import android.media.AudioManager
 import android.media.AudioTrack
 import com.lastwave.app.R
+import kotlin.math.roundToInt
 
 /**
  * Verified USB-DAC signal-path model.
