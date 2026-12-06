@@ -65,6 +65,8 @@ import androidx.compose.animation.core.tween
 import com.lastwave.app.ui.player.automix.AutoMixPopupHost
 import com.lastwave.app.ui.player.automix.AutoMixPopupState
 import com.lastwave.app.ui.player.automix.autoMixIdentity
+import com.lastwave.app.ui.player.aether.ConstellationCameraState
+import com.lastwave.app.ui.player.aether.LocalConstellationCameraState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.cos
@@ -502,6 +504,7 @@ internal fun FullPlayer(
         translationLanguage = translationLanguage,
         lyricsFontScale = lyricsFontScale,
     )
+    val constellationCameraState = remember { ConstellationCameraState() }
     var lyricsFullscreen by remember(currentTab) { mutableStateOf(false) }
     var lyricsControlsVisible by remember(currentTab) { mutableStateOf(true) }
     val view = LocalView.current
@@ -1403,7 +1406,10 @@ internal fun FullPlayer(
                         }
                     },
                     label = "playerTabContent",
-                ) { tab ->
+                ) {
+                    CompositionLocalProvider(
+                        LocalConstellationCameraState provides constellationCameraState,
+                    ) { tab ->
                     Box(Modifier.padding(bottom = if (tab == FullPlayerTab.QUEUE) 0.dp else tabBottomInset)) {
                     when (tab) {
                         FullPlayerTab.LYRICS -> {
@@ -2152,7 +2158,8 @@ internal fun FullPlayer(
                         }
                     }
                     }
-                }
+                
+                    }}
                 state.error?.takeIf { showError }?.let { message ->
                     Surface(
                         onClick = hapticClick(action = player::retry),

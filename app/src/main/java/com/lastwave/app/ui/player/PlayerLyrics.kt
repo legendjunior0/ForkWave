@@ -274,6 +274,22 @@ internal fun PlayerInlineLyrics(
                     CompositionLocalProvider(
                         LocalLayoutDirection provides if (isOverallRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                     ) {
+                        if (lyricsStyle == LyricsStyle.CONSTELLATIONS || lyricsStyle == LyricsStyle.HANDWRITING) {
+                            AetherLyricsRenderer(
+                                lines = target.lines,
+                                trackKey = track.videoId ?: "${track.artist}|${track.title}",
+                                progressFlow = progressState,
+                                durationMs = state.durationMs,
+                                isPlaying = state.isPlaying,
+                                lyricsStyle = lyricsStyle,
+                                lyricsOffsetMs = lyricsOffsetMs,
+                                fontScale = fontScale,
+                                subLines = shownSubLines,
+                                displayMode = displayMode,
+                                subReveal = { subReveal.value },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
                         SyncedLyricsProgressHost(
                             lines = target.lines,
                             isOverallRtl = isOverallRtl,
@@ -291,6 +307,7 @@ internal fun PlayerInlineLyrics(
                             onLongClickLine = onLongClickShare,
                             modifier = Modifier.fillMaxSize(),
                         )
+                        }
                     }
                 }
                 !target.plainLyrics.isNullOrBlank() -> ModernPlainLyricsView(

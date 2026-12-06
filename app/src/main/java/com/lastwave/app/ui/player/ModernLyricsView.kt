@@ -520,6 +520,23 @@ fun ModernLyricsPanel(
                                             )
                                         }
                                     }
+                                    if (lyricsStyle == LyricsStyle.CONSTELLATIONS || lyricsStyle == LyricsStyle.HANDWRITING) {
+                                        AetherLyricsRenderer(
+                                            lines = targetState.lines,
+                                            trackKey = state.current?.videoId ?: "${state.current?.artist.orEmpty()}|${state.current?.title.orEmpty()}",
+                                            progressFlow = progressFlow,
+                                            durationMs = state.durationMs,
+                                            isPlaying = state.isPlaying,
+                                            lyricsStyle = lyricsStyle,
+                                            lyricsOffsetMs = lyricsOffsetMs,
+                                            fontScale = effectiveFontScale,
+                                            renderScale = if (isFullscreen) 1.12f else 1f,
+                                            subLines = visibleSubLines,
+                                            displayMode = displayMode,
+                                            subReveal = { subReveal.value },
+                                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                                        )
+                                    } else {
                                     SyncedLyricsProgressHost(
                                         lines = targetState.lines,
                                         isOverallRtl = isOverallRtl,
@@ -544,6 +561,7 @@ fun ModernLyricsPanel(
                                             .weight(1f)
                                             .fillMaxWidth(),
                                     )
+                                    }
                                 }
                             }
                         } else if (!targetState.plainLyrics.isNullOrBlank()) {

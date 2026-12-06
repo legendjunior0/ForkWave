@@ -15,7 +15,9 @@ enum class LyricsStyle(val id: String, val displayName: String) {
     WAVE("default", "Wave"),
     OLD("old", "Old"),
     FLOW("flow", "Flow"),
-    HALO("halo", "Halo");
+    HALO("halo", "Halo"),
+    CONSTELLATIONS("constellations", "Constellations"),
+    HANDWRITING("handwriting", "Handwriting");
 
     companion object {
         fun fromId(id: String?): LyricsStyle =
@@ -283,6 +285,57 @@ fun LyricsStyle.toThemeSpec(): LyricsThemeSpec = when (this) {
         previousBlurDurationMs = 250,
         transitionDelayMs = 0,
         transitionEasing = FastOutSlowInEasing,
+    )
+
+    
+    LyricsStyle.CONSTELLATIONS -> LyricsThemeSpec(
+        activeLineAlpha = 1f,
+        previousLineAlpha = 0.24f,
+        futureLineAlpha = 0.42f,
+        futureAlphaFalloff = listOf(0.42f, 0.28f, 0.18f, 0.12f),
+        blurPreviousLines = true,
+        blurRadiusPx = 5f,
+        activeLineScale = 1.04f,
+        inactiveScaleFalloff = listOf(0.96f, 0.92f, 0.88f),
+        useSpringForScale = true,
+        lineHeightMultiplier = 1.28f,
+        glowActiveWord = true,
+        wordGlowRadiusPx = 20f,
+        activeLineGlowRadiusPx = 10f,
+        activeWordGlowAlpha = 0.9f,
+        wordLiftEffect = true,
+        romanizedTextAlpha = 0.68f,
+        translatedTextAlpha = 0.50f,
+        scrollAnchorFraction = 0.48f,
+        scrollDurationMs = 520f,
+        transitionDurationMs = 520,
+    )
+    
+    LyricsStyle.HANDWRITING -> LyricsThemeSpec(
+        activeLineAlpha = 1f,
+        previousLineAlpha = 0.34f,
+        futureLineAlpha = 0.48f,
+        futureAlphaFalloff = listOf(0.48f, 0.34f, 0.22f, 0.14f),
+        blurPreviousLines = true,
+        blurRadiusPx = 4f,
+        activeLineScale = 1.02f,
+        inactiveScaleFalloff = listOf(0.97f, 0.93f, 0.90f),
+        useSpringForScale = true,
+        lineHeightMultiplier = 1.36f,
+        letterSpacing = 0.sp,
+        glowActiveWord = true,
+        wordGlowRadiusPx = 13f,
+        activeLineGlowRadiusPx = 7f,
+        activeWordGlowAlpha = 0.72f,
+        wordGlideEffect = true,
+        wordWobbleEffect = true,
+        futureWordAlpha = 0.42f,
+        passedWordAlpha = 1f,
+        romanizedTextAlpha = 0.76f,
+        translatedTextAlpha = 0.56f,
+        scrollAnchorFraction = 0.50f,
+        scrollDurationMs = 560f,
+        transitionDurationMs = 560,
     )
 
 }
