@@ -16,7 +16,6 @@ import kotlinx.coroutines.Job
 import android.content.ContextWrapper
 import android.util.Log
 import android.view.TextureView
-import android.view.TextureView
 import android.os.Build
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.requiredSize
@@ -427,8 +426,10 @@ fun SyncedCoverVideoPlayer(
         videoPlayer.addListener(listener)
         onDispose {
             videoPlayer.removeListener(listener)
-            videoPlayer.clearVideoTextureView(null)
-            // Do NOT release – the ViewModel owns the player's lifecycle
+            // Do NOT release or clear(null) globally: swapping 16:9 <-> fullBleed
+            // mounts the incoming AndroidView on the same frame and clear*(null)
+            // could wipe the newly attached surface. Individual onRelease hooks clear
+            // only their own view instance.
             videoPlayer.playWhenReady = false
         }
     }
@@ -591,21 +592,59 @@ fun SyncedCoverVideoPlayer(
                 }
             }
             is SyncedVideoUiState.Ready -> {
-                AndroidView(
-                    modifier = Modifier.aspectRatio(videoAspectRatio),
-                    factory = { viewContext ->
-                        TextureView(viewContext).apply {
-                            layoutParams = FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT,
+                if (fullBleed) {
+                    BoxWithConstraints(
+                        Modifier.fillMaxSize().clipToBounds().graphicsLayer {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                renderEffect = lyricsAreaBlur(
+                                    radius = 28.dp.toPx(),
+                                    top = size.height * 0.48f,
+                                    bottom = size.height * 1.5f,
+                                    feather = size.height * 0.20f,
+                                )
+                            }
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val cropWidth = maxOf(maxWidth, maxHeight * videoAspectRatio)
+                        val cropHeight = cropWidth / videoAspectRatio
+                        AndroidView(
+                            modifier = Modifier.requiredSize(cropWidth, cropHeight),
+                            factory = { viewContext ->
+                                TextureView(viewContext).also(videoPlayer::setVideoTextureView)
+                            },
+                            update = videoPlayer::setVideoTextureView,
+                            onRelease = { tv -> videoPlayer.clearVideoTextureView(tv) },
+                        )
+                    }
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.32f),
+                                0.32f to Color.Transparent,
+                                0.44f to Color.Transparent,
+                                0.62f to Color.Black.copy(alpha = 0.40f),
+                                0.80f to Color.Black.copy(alpha = 0.68f),
+                                1f to Color.Black.copy(alpha = 0.90f),
                             )
-                            videoPlayer.setVideoTextureView(this)
-                        }
-                    },
-                    update = { textureView ->
-                        videoPlayer.setVideoTextureView(textureView)
-                    },
-                )
+                        )
+                    )
+                } else {
+                    AndroidView(
+                        modifier = Modifier.aspectRatio(videoAspectRatio),
+                        factory = { viewContext ->
+                            SurfaceView(viewContext).apply {
+                                layoutParams = FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                )
+                                videoPlayer.setVideoSurfaceView(this)
+                            }
+                        },
+                        update = { surfaceView -> videoPlayer.setVideoSurfaceView(surfaceView) },
+                        onRelease = { textureView -> videoPlayer.clearVideoTextureView(textureView) },
+                    )
+                }
                 if (isBuffering) {
                     CircularProgressIndicator(
                         color = MaterialTheme.colorScheme.primary,

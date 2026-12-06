@@ -277,49 +277,29 @@ internal fun PlayerInlineLyrics(
                     CompositionLocalProvider(
                         LocalLayoutDirection provides if (isOverallRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                     ) {
-                        if (lyricsStyle == LyricsStyle.CONSTELLATIONS || lyricsStyle == LyricsStyle.HANDWRITING) {
-                            AetherLyricsRenderer(
-                                lines = target.lines,
-                                trackKey = track.videoId ?: "${track.artist}|${track.title}",
-                                progressFlow = progressState,
-                                durationMs = state.durationMs,
-                                isPlaying = state.isPlaying,
-                                lyricsStyle = lyricsStyle,
-                                lyricsOffsetMs = lyricsOffsetMs,
-                                lyricsFont = lyricsFont,
-                                lyricsCustomFontPath = lyricsCustomFontPath,
-                                fontScale = fontScale,
-                                subLines = shownSubLines,
-                                displayMode = displayMode,
-                                subReveal = { subReveal.value },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            SyncedLyricsProgressHost(
-                                lines = target.lines,
-                                isOverallRtl = isOverallRtl,
-                                normalStyle = normalStyle,
-                                accompanimentStyle = accompanimentStyle,
-                                subLineStyle = subLineStyle,
-                                subLines = shownSubLines,
-                                subReveal = { subReveal.value },
-                                displayMode = displayMode,
-                                progressFlow = progressState,
-                                progressInitial = progressInitial,
-                                state = state,
-                                player = player,
-                                lyricsOffsetMs = lyricsOffsetMs,
-                                lyricsStyle = lyricsStyle,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
+                        SyncedLyricsProgressHost(
+                            lines = target.lines,
+                            isOverallRtl = isOverallRtl,
+                            normalStyle = normalStyle,
+                            accompanimentStyle = accompanimentStyle,
+                            subLineStyle = subLineStyle,
+                            subLines = shownSubLines,
+                            subReveal = { subReveal.value },
+                            displayMode = displayMode,
+                            progressFlow = progressState,
+                            state = state,
+                            player = player,
+                            lyricsOffsetMs = lyricsOffsetMs,
+                            lyricsStyle = lyricsStyle,
+                            onLongClickLine = onLongClickShare,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
                 !target.plainLyrics.isNullOrBlank() -> ModernPlainLyricsView(
                     plainLyrics = target.plainLyrics,
                     lyricsFontScale = fontScale,
-                    lyricsFont = lyricsFont,
-                    lyricsCustomFontPath = lyricsCustomFontPath,
+                    onLongClick = onLongClickShare?.let { { it(-1) } },
                     modifier = Modifier.fillMaxSize(),
                 )
                 else -> LyricsSignatureStatus(SignatureMode.NotFound, onRetry)

@@ -184,9 +184,7 @@ enum class LyricsStyle(val id: String, val displayName: String) {
     WAVE("default", "Wave"),
     OLD("old", "Old"),
     FLOW("flow", "Flow"),
-    HALO("halo", "Halo"),
-    CONSTELLATIONS("constellations", "Constellations"),
-    HANDWRITING("handwriting", "Handwriting");
+    HALO("halo", "Hello");
 
     companion object {
         fun fromId(id: String?): LyricsStyle =
@@ -428,11 +426,9 @@ fun LyricsStyle.toThemeSpec(): LyricsThemeSpec = when (this) {
         inactiveScaleFalloff = listOf(0.92f),
         useSpringForScale = false,
         scaleDurationMs = 600,
-        fontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(),
-        romanizedFontFamily = com.lastwave.app.ui.theme.lyricsUnifiedFontFamily(italic = true),
-        romanizedFontStyle = FontStyle.Italic,
-        activeFontWeight = FontWeight.Black,
-        inactiveFontWeight = FontWeight.Black,
+        fontFamily = null,
+        activeFontWeight = FontWeight.Bold,
+        inactiveFontWeight = FontWeight.Bold,
         lineHeightMultiplier = 1.38f,
         fontSizeMultiplier = 1.05f,
         letterSpacing = (-0.7).sp,

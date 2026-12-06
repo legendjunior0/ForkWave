@@ -967,8 +967,10 @@ class PlayerViewModel @Inject constructor(
             }
         }
     }
+}
 
-internal fun spotifyCanvasTrackKey(track: PlayableTrack): String =
-    track.videoId?.takeIf { it.isNotBlank() } ?: "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}"
-
+internal fun lyricsTrackKey(track: PlayableTrack): String {
+    val base = "${track.videoId ?: ""}|${track.artist}|${track.title}"
+    val localPath = com.lastwave.app.data.generate.LocalAudioFormats.importedPathOrNull(track.playbackUrl)
+    return if (localPath != null) "$base|$localPath" else base
 }
