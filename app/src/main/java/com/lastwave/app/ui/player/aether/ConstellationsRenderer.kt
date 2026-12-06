@@ -228,16 +228,16 @@ internal fun AetherConstellations(
         // A resize changes chart coordinates, not the camera's place in the song.
         val camera = remember(lines) { FluidPoint(figures.firstOrNull()?.centre ?: Offset.Zero, CameraSpring) }
         var lastViewportWidth by remember { mutableFloatStateOf(0f) }
-        var lastViewportHeight by remember { mutableFloatStateOf(0f) }
         var frame by remember { mutableLongStateOf(0L) }
         var seconds by remember { mutableFloatStateOf(0f) }
         LaunchedEffect(figures, playing, reduce) {
-            if (w > 0f && h > 0f) {
-                if (lastViewportWidth > 0f && lastViewportHeight > 0f) {
-                    camera.rescale(w / lastViewportWidth, h / lastViewportHeight)
+            if (w > 0f) {
+                if (lastViewportWidth > 0f) {
+                    // Figure centres advance in both axes from viewport width.
+                    val widthScale = w / lastViewportWidth
+                    camera.rescale(widthScale, widthScale)
                 }
                 lastViewportWidth = w
-                lastViewportHeight = h
             }
             var measuredUpTo = -1
             var base = position.value
