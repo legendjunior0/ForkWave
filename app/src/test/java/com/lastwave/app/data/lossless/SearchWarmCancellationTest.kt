@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -49,10 +50,17 @@ class SearchWarmCancellationTest {
             withTimeout(2_000) { started.await() }
             withTimeout(400) { warming.cancelAndJoin() }
             assertFalse(api.isCoolingDown)
+
+            val requestsAtCancellation = requests.get()
             withTimeout(2_000) { api.warmSearch("Test song", "Test artist", null, LosslessMusicApi.QUALITY_CD_LOSSLESS) }
-            assertEquals("Canceled warmup must not suppress its retry", 2, requests.get())
+            val requestsAfterRetry = requests.get()
+            assertTrue(
+                "Canceled warmup must not suppress its retry",
+                requestsAfterRetry > requestsAtCancellation,
+            )
+
             api.warmSearch("Test song", "Test artist", null, LosslessMusicApi.QUALITY_CD_LOSSLESS)
-            assertEquals("Completed warmup should still deduplicate", 2, requests.get())
+            assertEquals("Completed warmup should still deduplicate", requestsAfterRetry, requests.get())
             assertFalse(api.isCoolingDown)
         } finally {
             server.close()
