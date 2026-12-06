@@ -193,12 +193,9 @@ fun HomeScreen(
                 title = "Statistics",
                 actions = {
                     HeaderActionIcon(Icons.Rounded.Search, "Search", onOpenSearch)
-                    val displayAvatar = uiState.stats?.avatarUrl ?: avatarUrl
-                    ProfileAvatar(
-                        avatarUrl = displayAvatar,
-                        modifier = Modifier.size(38.dp),
-                        onClick = onOpenSettings,
-                    )
+                    IconButton(onClick = onOpenSettings) {
+                        ProfileAvatar(avatarUrl = avatarUrl, modifier = Modifier.size(38.dp))
+                    }
                 },
             )
         },

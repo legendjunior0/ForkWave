@@ -92,7 +92,6 @@ import com.lastwave.app.data.music.YOUTUBE_WEB_USER_AGENT
 import com.lastwave.app.data.lossless.AddonTrackMatched
 import com.lastwave.app.data.lossless.LosslessAudioStream
 import com.lastwave.app.data.lossless.LosslessMusicApi
-import com.lastwave.app.data.jiosaavn.JioSaavnService
 import com.lastwave.app.data.network.NetworkMonitor
 import com.lastwave.app.data.playlist.PlaylistRepository
 import com.lastwave.app.data.plugin.ModuleDrmFactory
@@ -126,6 +125,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.isActive
@@ -172,7 +172,6 @@ class MusicPlayer @Inject constructor(
     internal val innerTube: InnerTubeMusicApi,
     internal val recommendationRepository: RecommendationRepository,
     internal val losslessMusicApi: LosslessMusicApi,
-    private val jioSaavnService: JioSaavnService,
     internal val moduleDrmFactory: ModuleDrmFactory,
     internal val moduleManager: com.lastwave.app.data.plugin.ModuleManager,
     internal val offlineLicense: com.lastwave.app.data.plugin.ModuleOfflineLicense,
@@ -202,10 +201,21 @@ class MusicPlayer @Inject constructor(
     internal val previewQueueRepository: dagger.Lazy<com.lastwave.app.data.queue.PreviewQueueRepository>,
 ) {
 
+    private var localListenTrack: String? = null
+    private var localListenedMs = 0L
+    private var localListenPositionMs = 0L
+    private var localListenTickMs = 0L
+
     private class VpnYoutubeLoginRequiredException(message: String) : java.io.IOException(message)
 
     val hapticsController: com.lastwave.app.playback.haptics.MusicHapticsController
         get() = musicHapticsController
+
+    val isEqualizerEnabled: Flow<Boolean>
+        get() = equalizerPreferences.settings.map { it.enabled }.distinctUntilChanged()
+
+    val isAutoEqEnabled: StateFlow<Boolean>
+        get() = autoEqController.enabled
 
     internal val appContext = context.applicationContext
     private val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -405,7 +415,6 @@ class MusicPlayer @Inject constructor(
     private var recommendationJob: Job? = null
     internal var preloadJob: Job? = null
     private var searchWarmJob: Job? = null
-    private var queueAheadCacheJob: Job? = null
     private var searchResultWarmJob: Job? = null
     internal var currentTrackCacheJob: Job? = null
     internal val resolutionRequests = ConcurrentHashMap<List<Any?>, Pair<Long, Deferred<ResolvedStream>>>()
@@ -862,14 +871,19 @@ class MusicPlayer @Inject constructor(
         val fresh = runBlocking(Dispatchers.IO) {
             withTimeoutOrNull(SEAMLESS_URL_REFRESH_TIMEOUT_MS) {
                 runCatching {
-                    // Cools down the client that minted the refused URL, so the
-                    // re-resolve lands on a different one.
-                    innerTube.reportPlaybackFailure(candidate.videoId, candidate)
+                    // First try re-minting on the same preferred client (VISIONOS)
+                    // so itag and contentLength match for seamless byte continuation;
+                    // only cool down the client if the fresh mint also differs/fails.
+                    innerTube.invalidateCache(candidate.videoId)
                     innerTube.resolveAudioStream(candidate.videoId)
                 }.getOrNull()
             }
-        } ?: return null
+        } ?: run {
+            innerTube.reportPlaybackFailure(candidate.videoId, candidate)
+            return null
+        }
         if (fresh.itag != itag || fresh.contentLength != contentLength || fresh.url == failedUrl) {
+            innerTube.reportPlaybackFailure(candidate.videoId, candidate)
             android.util.Log.i(
                 "MusicPlayer",
                 "[SEAMLESS] no same-file replacement for ${candidate.videoId} " +
@@ -881,9 +895,15 @@ class MusicPlayer @Inject constructor(
             "MusicPlayer",
             "[SEAMLESS] swapped refused URL for ${candidate.videoId}: ${candidate.clientProfile} -> ${fresh.clientProfile}",
         )
+        val replacementHeaders = buildMap {
+            putAll(fresh.requestHeaders)
+            if (keys.none { it.equals("User-Agent", ignoreCase = true) } && fresh.userAgent.isNotBlank()) {
+                put("User-Agent", fresh.userAgent)
+            }
+        }
         val replacement = ChunkedRangeDataSource.Replacement(
             uri = Uri.parse(fresh.url),
-            requestHeaders = fresh.requestHeaders + ("User-Agent" to fresh.userAgent),
+            requestHeaders = replacementHeaders,
         )
         if (refreshedYouTubeUrls.size > MAX_REFRESHED_URL_ENTRIES) refreshedYouTubeUrls.clear()
         refreshedYouTubeUrls[failedUrl] = replacement
@@ -980,6 +1000,11 @@ class MusicPlayer @Inject constructor(
     private fun recordLocalListenSignal(reason: Int) {
         val previousTrack = _state.value.current ?: return
         val previousPositionMs = _state.value.positionMs
+        val listenedMs = localListenedMs
+        localListenTrack = null
+        localListenedMs = 0L
+        localListenPositionMs = 0L
+        localListenTickMs = 0L
         val previousDurationMs = _state.value.durationMs
         if (previousTrack.mediaType == MediaType.PODCAST_EPISODE ||
             !previousTrack.showId.isNullOrBlank() ||
@@ -1012,7 +1037,7 @@ class MusicPlayer @Inject constructor(
                 artist = previousTrack.artist,
                 videoId = previousTrack.videoId,
                 artworkUrl = previousTrack.artworkUrl,
-                listenedMs = previousPositionMs,
+                listenedMs = listenedMs,
                 completed = completedNaturally,
             )
             if (wasSkip) {
@@ -2456,6 +2481,15 @@ class MusicPlayer @Inject constructor(
                     }
 
                     val previous = _state.value
+                    val listenKey = previous.current?.mediaIdKey()
+                    if (listenKey != localListenTrack) {
+                        localListenTrack = listenKey
+                        localListenedMs = 0L
+                    } else if (previous.isPlaying && localListenTickMs > 0L) {
+                        localListenedMs += listeningProgressIncrement(localListenPositionMs, pos, tickerNow - localListenTickMs)
+                    }
+                    localListenPositionMs = pos
+                    localListenTickMs = tickerNow
                     val unchanged = !_state.value.isPlaying &&
                         previous.positionMs == pos &&
                         previous.bufferedPositionMs == buf &&
@@ -2697,6 +2731,17 @@ class MusicPlayer @Inject constructor(
         }
 
         applicationScope.launch {
+            com.lastwave.app.playback.usb.InternalDirectPrefs.qualcommDirectFlow(appContext).collect { enabled ->
+                internalDirectOutput.setExperimentalQualcommDirect(enabled)
+                audioSinks.forEach { sink -> runCatching { sink.retryInternalDirect() } }
+                onMain {
+                    applyDacRoutingFor(currentSourceRateHz())
+                    updateSignalPath()
+                }
+            }
+        }
+
+        applicationScope.launch {
             com.lastwave.app.playback.usb.InternalDirectPrefs.usbVolumeModeFlow(appContext).collect { mode ->
                 exclusiveUsbOutput.setForceSoftwareVolume(mode == com.lastwave.app.playback.usb.UsbVolumeMode.SOFTWARE)
                 exclusiveUsbOutput.setFixedBitPerfectVolume(mode == com.lastwave.app.playback.usb.UsbVolumeMode.FIXED)
@@ -2705,11 +2750,18 @@ class MusicPlayer @Inject constructor(
         }
 
         applicationScope.launch {
-            // Route changes (jack, Bluetooth, USB): re-decide which path is wanted.
+            // Route changes (jack, Bluetooth, USB) and any device plugged or
+            // unplugged: re-decide which path is wanted.
             var lastRoute: InternalRoute? = null
-            internalDirectOutput.availability.collect { availability ->
-                if (availability.route == lastRoute) return@collect
+            var lastDeviceChange = -1
+            kotlinx.coroutines.flow.combine(
+                internalDirectOutput.availability,
+                internalDirectOutput.deviceChanges,
+                ::Pair,
+            ).collect { (availability, deviceChange) ->
+                if (availability.route == lastRoute && deviceChange == lastDeviceChange) return@collect
                 lastRoute = availability.route
+                lastDeviceChange = deviceChange
                 audioSinks.forEach { sink -> runCatching { sink.retryInternalDirect() } }
                 onMain {
                     applyDacRoutingFor(currentSourceRateHz())
@@ -3979,6 +4031,16 @@ class MusicPlayer @Inject constructor(
     /** The live play order: shuffle order when shuffling, list order otherwise. */
     fun toggleShuffle() = setShuffleEnabled(!state.value.shuffleEnabled)
 
+    fun queueDisplayNumbers(): List<Int> {
+        val queue = state.value.queue
+        val keys = if (!isCasting && playerDelegate.isInitialized() && player.mediaItemCount == queue.size) {
+            List(player.mediaItemCount) { index -> player.getMediaItemAt(index).mediaId }
+        } else {
+            queue.map { it.mediaIdKey() }
+        }
+        return queueDisplayNumbers(keys, unshuffledQueueOrder)
+    }
+
     fun setShuffleEnabled(enabled: Boolean) = onMain {
         if (logicalShuffleEnabled == enabled && _state.value.shuffleEnabled == enabled) return@onMain
         cancelCrossfade()
@@ -4446,114 +4508,6 @@ class MusicPlayer @Inject constructor(
         if (nextItem.localConfiguration?.uri?.scheme != "lastwave") return
         preloadNextTrack(nextIndex, nextItem.toPlayableTrack())
     }
-    /**
-     * Cache a rolling six-track window in the actual byte cache. Stream
-     * resolution uses the currently selected quality policy (lossless/320/
-     * Data Saver), not a hard-coded low-bitrate preview. This is bounded per
-     * item and runs only on unmetered networks so hi-res files cannot silently
-     * consume a cellular plan or exhaust the cache.
-     */
-    @MainThread
-    private fun cacheUpcomingSongs(startIndex: Int) {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            onMain { cacheUpcomingSongs(startIndex) }
-            return
-        }
-        if (player.repeatMode == Player.REPEAT_MODE_ONE ||
-            _state.value.repeatMode == Player.REPEAT_MODE_ONE ||
-            isCasting || !networkMonitor.isUnmetered()
-        ) return
-        val timeline = player.currentTimeline
-        if (timeline.isEmpty || startIndex !in 0 until timeline.windowCount) return
-        val upcoming = ArrayList<PlayableTrack>(QUEUE_AHEAD_CACHE_TRACKS)
-        val seen = HashSet<String>()
-        var index = startIndex
-        var steps = 0
-        while (upcoming.size < QUEUE_AHEAD_CACHE_TRACKS && steps < QUEUE_AHEAD_CACHE_TRACKS * 3) {
-            steps++
-            val item = player.getMediaItemAt(index)
-            if (item.localConfiguration?.uri?.scheme == "lastwave") {
-                val track = item.toPlayableTrack()
-                if (track.playbackUrl == null && track.title.isNotBlank() &&
-                    seen.add(track.mediaIdKey())
-                ) upcoming += track
-            }
-            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
-            if (index == C.INDEX_UNSET || index == player.currentMediaItemIndex) break
-        }
-        if (upcoming.isEmpty()) return
-        val generation = playRequestGeneration.get()
-        queueAheadCacheJob?.cancel()
-        queueAheadCacheJob = applicationScope.launch(Dispatchers.IO) {
-            val settings = latestPlaybackSettings
-            val quality = selectedStreamingQuality(settings)
-            for (track in upcoming) {
-                if (!canWarmPlayback(generation)) break
-                val prepared = preparedStreams.values.firstOrNull {
-                    it.cacheKey.startsWith("jiosaavn:${track.mediaIdKey()}:") ||
-                        it.cacheKey.startsWith("lossless:${track.mediaIdKey()}:") ||
-                        track.videoId?.let { videoId -> it.youtubeCandidate?.videoId == videoId } == true
-                }?.takeIf { !it.isExpired() && isStreamAllowedForQuality(it, quality, settings) }
-                val stream = prepared ?: withTimeoutOrNull(25_000L) {
-                    runCatching {
-                        resolveTrackAudioStreamWithRetry(
-                            track = track,
-                            videoId = track.videoId,
-                            allowLossless = settings.preferLosslessStreaming || settings.jioSaavnEnabled,
-                            losslessBudget = LosslessBudget.Interactive,
-                            claimPlayback = false,
-                        )
-                    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
-                }
-                if (stream == null || stream.isExpired() ||
-                    !isStreamAllowedForQuality(stream, quality, settings)
-                ) continue
-                cacheAheadStream(stream, generation)
-                delay(300L) // keep speculative reads from monopolising the active stream
-            }
-        }
-    }
-
-    private suspend fun cacheAheadStream(stream: ResolvedStream, generation: Long) {
-        if (!canWarmPlayback(generation) || stream.isExpired() || stream.segmentedDrm != null ||
-            stream.mimeType == MimeTypes.APPLICATION_MPD ||
-            stream.mimeType.contains("mpegurl", ignoreCase = true)
-        ) return
-        val uri = Uri.parse(stream.url)
-        if (uri.scheme != "http" && uri.scheme != "https") return
-        val maxBytes = QUEUE_AHEAD_CACHE_MAX_BYTES
-        if (mediaCache.isCached(stream.cacheKey, 0L, maxBytes)) return
-        val request = DataSpec.Builder()
-            .setUri(uri)
-            .setPosition(0L)
-            .setLength(maxBytes)
-            .setKey(stream.cacheKey)
-            .build()
-            .withRequestHeaders(mediaRequestHeaders(stream))
-        val source = prefixDataSourceFactory.createDataSource()
-        var readTotal = 0L
-        try {
-            source.open(request)
-            val buffer = ByteArray(64 * 1024)
-            while (readTotal < maxBytes && canWarmPlayback(generation)) {
-                currentCoroutineContext().ensureActive()
-                val count = source.read(buffer, 0, minOf(buffer.size.toLong(), maxBytes - readTotal).toInt())
-                if (count <= 0) break
-                readTotal += count
-            }
-            android.util.Log.i(
-                "MusicPlayer",
-                "[QUEUE CACHE] ${stream.audioCodec} ${stream.cacheKey.substringBefore(':')} cached ${readTotal / 1024} KiB",
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            android.util.Log.d("MusicPlayer", "[QUEUE CACHE] speculative read failed: ${error.message}")
-        } finally {
-            runCatching { source.close() }
-        }
-    }
-
 
     /**
      * Warms the addon's server-side search cache for the few items after
@@ -4580,7 +4534,6 @@ class MusicPlayer @Inject constructor(
             if (track.playbackUrl != null || track.title.isBlank() || track.artist.isBlank()) continue
             upcoming += track
         }
-        cacheUpcomingSongs(nextIndex)
         if (upcoming.isEmpty()) return
         val generation = playRequestGeneration.get()
         searchWarmJob?.cancel()
@@ -4697,8 +4650,7 @@ class MusicPlayer @Inject constructor(
             val misc = latestPlaybackSettings
             val quality = selectedStreamingQuality(misc)
             val wantProvider = misc.preferLosslessStreaming &&
-                quality != LosslessMusicApi.QUALITY_YOUTUBE &&
-                (!losslessMusicApi.isCoolingDown || misc.jioSaavnEnabled)
+                quality != LosslessMusicApi.QUALITY_YOUTUBE && !losslessMusicApi.isCoolingDown
             val preloadScope = this
             // These are read and written only on Main. A higher-quality, ready
             // result can replace the fallback while the item is still upcoming.
@@ -4812,7 +4764,7 @@ class MusicPlayer @Inject constructor(
 
     private val prefixDataSourceFactory: CacheDataSource.Factory by lazy {
         val upstream = OkHttpDataSource.Factory(
-            mediaHttpClient.newBuilder().callTimeout(2, java.util.concurrent.TimeUnit.MINUTES).build(),
+            mediaHttpClient.newBuilder().callTimeout(2, java.util.concurrent.TimeUnit.SECONDS).build(),
         ).setContentTypePredicate(HttpDataSource.REJECT_PAYWALL_TYPES)
             .setUserAgent(null)
             .setDefaultRequestProperties(NEUTRAL_MEDIA_HEADERS)
@@ -6131,8 +6083,6 @@ class MusicPlayer @Inject constructor(
          *  to heal stored rows that pinned the dead id. */
         val rematchedFromVideoId: String? = null,
         val userAgent: String? = null,
-        /** Provider that actually resolved the stream, not the search catalog. */
-        val sourceName: String? = null,
     )
 
     private fun isNetworkException(error: Throwable): Boolean {
@@ -6662,7 +6612,7 @@ class MusicPlayer @Inject constructor(
         val canPromote = claimPlayback && _state.value.current?.mediaIdKey() == track.mediaIdKey()
         val preparedProvider = prepared?.takeIf { it.youtubeCandidate == null }
         val addonMatched = AddonTrackMatched()
-        val provider = if (wantProvider && (preparedProvider != null || !losslessMusicApi.isCoolingDown || miscSnapshot.jioSaavnEnabled)) {
+        val provider = if (wantProvider && (preparedProvider != null || !losslessMusicApi.isCoolingDown)) {
             val resolveScope = if (canPromote) applicationScope else this
             resolveScope.async(Dispatchers.IO + addonMatched, start = CoroutineStart.LAZY) {
                 preparedProvider ?: try {
@@ -6945,67 +6895,19 @@ class MusicPlayer @Inject constructor(
     ): ResolvedStream? {
         val atmosSupported = isSpatialAudioSupportedOnDevice()
         val effectiveQuality = effectiveLosslessQuality(misc, requestedQuality)
-
-        suspend fun resolveNativeSaavn(): ResolvedStream? {
-            if (!misc.jioSaavnEnabled || effectiveQuality == LosslessMusicApi.QUALITY_YOUTUBE) return null
-            val saavn = jioSaavnService.resolveStream(
-                title = track.title,
-                artist = track.artist,
-                expectedDurationSeconds = expectedDurationSeconds
-                    ?: track.durationMs?.div(1_000L)?.toInt(),
-                expectedAlbum = track.album,
-                maxBitrateKbps = when (effectiveQuality) {
-                    LosslessMusicApi.QUALITY_DATA_SAVER -> 96
-                    LosslessMusicApi.QUALITY_MP3_320 -> 320
-                    else -> null
-                },
-                excludedUrls = excludedLosslessUrls,
-            ) ?: return null
-            android.util.Log.i(
-                "MusicPlayer",
-                "[JIOSAAVN] matched '${track.title}' at ${saavn.bitrateKbps?.let { "$it kbps" } ?: "unknown bitrate"}",
-            )
-            return ResolvedStream(
-                url = saavn.url,
-                mimeType = saavn.mimeType,
-                bitrateKbps = saavn.bitrateKbps,
-                audioCodec = saavn.bitrateKbps?.let { "$it kbps" } ?: "JioSaavn",
-                cacheKey = "jiosaavn:${track.mediaIdKey()}:${saavn.songId}:${saavn.bitrateKbps ?: "unknown"}",
-                qualityTier = saavn.qualityTier,
-                requestHeaders = saavn.requestHeaders,
-                isLossless = false,
-                durationMs = saavn.durationSeconds?.takeIf { it > 0 }?.times(1_000L)
-                    ?: track.durationMs
-                    ?: findKnownDuration(track),
-                sourceName = "JioSaavn",
-            )
-        }
-
-        // Match BitChord's reliable Jio-first behavior for explicitly lossy
-        // presets. For lossless presets, only use Saavn after a lossless source
-        // fails; never advertise its MP3 as lossless.
-        if (effectiveQuality in setOf(
-                LosslessMusicApi.QUALITY_DATA_SAVER,
-                LosslessMusicApi.QUALITY_MP3_320,
-            )
-        ) {
-            resolveNativeSaavn()?.let { return it }
-        }
-
-        var stream = losslessMusicApi.resolveStream(
+        val stream = losslessMusicApi.resolveStream(
             title = track.title,
             artist = track.artist,
             expectedDurationSeconds = expectedDurationSeconds,
             expectedAlbum = track.album,
             preferredQuality = effectiveQuality,
             excludedUrls = excludedLosslessUrls,
-        )
-        if (stream == null && effectiveQuality == LosslessMusicApi.QUALITY_DOLBY_ATMOS) {
+        ) ?: if (effectiveQuality == LosslessMusicApi.QUALITY_DOLBY_ATMOS) {
             android.util.Log.i(
                 "MusicPlayer",
                 "[LOSSLESS] Atmos resolve returned null for '${track.title}'; trying stereo hi-res fallback",
             )
-            stream = losslessMusicApi.resolveStream(
+            losslessMusicApi.resolveStream(
                 title = track.title,
                 artist = track.artist,
                 expectedDurationSeconds = expectedDurationSeconds,
@@ -7013,15 +6915,9 @@ class MusicPlayer @Inject constructor(
                 preferredQuality = LosslessMusicApi.QUALITY_MAX_HI_RES,
                 excludedUrls = excludedLosslessUrls,
             )
-        }
-
-        // Native catalogue fallback comes after configured provider modules/addons
-        // and before the existing YouTube fallback. It is opt-in and never labels
-        // a lossy JioSaavn stream as lossless.
-        if (stream == null && effectiveQuality != LosslessMusicApi.QUALITY_YOUTUBE) {
-            resolveNativeSaavn()?.let { return it }
-        }
-        stream = stream ?: return null
+        } else {
+            null
+        } ?: return null
 
         if (stream.url.isBlank() || stream.url in excludedLosslessUrls) return null
         // 320 kbps and Data Saver are caps, not minimums. Some addons answer a
@@ -7237,7 +7133,6 @@ class MusicPlayer @Inject constructor(
             expiresAtEpochMs = addonUrlExpiryMs(stream.url)
                 ?: addonUrlExpiryMs(playUrl)
                 ?: (System.currentTimeMillis() + 2 * 60 * 60 * 1000L),
-            sourceName = stream.sourceName,
         )
     }
 
@@ -7260,7 +7155,7 @@ class MusicPlayer @Inject constructor(
                 if (failure is CancellationException || !isDeadVideoIdFailure(failure) || track.title.isBlank()) {
                     throw failure
                 }
-                return resolveRematchedYoutubeStream(track, directId, claimPlayback, requestedQuality)
+                return resolveRematchedYoutubeStream(track, directId, claimPlayback, requestedQuality, deadFailure = failure)
             }
             return acceptResolvedIdentity(track, identity, entry, claimPlayback = claimPlayback)
         }
@@ -7319,41 +7214,65 @@ class MusicPlayer @Inject constructor(
         }
     }
 
-    /** Rematch an unplayable stored ID once so callers can persist its replacement. */
+    /** Rematch an unplayable stored ID (up to 2 attempts, excluding failed IDs) so callers can persist its replacement. */
     private suspend fun resolveRematchedYoutubeStream(
         track: PlayableTrack,
         deadVideoId: String,
         claimPlayback: Boolean,
         requestedQuality: Int,
+        deadFailure: Throwable,
     ): ResolvedStream {
-        val deadIdentity = TrackIdentity(
+        var currentClaimIdentity = TrackIdentity(
             trackId = track.internalTrackId?.takeIf { it.isNotBlank() } ?: deadVideoId,
             youtubeVideoId = deadVideoId,
         )
-        val matchId = try {
-            findPlaybackVideoId(track, claimPlayback)
-        } catch (failure: Exception) {
-            if (failure is CancellationException) throw failure
-            null
-        }?.takeUnless { it == deadVideoId }
-            ?: throw java.io.IOException("Unable to resolve a playable audio stream for $deadVideoId")
-        val identity = TrackIdentity(matchId, matchId)
-        if (claimPlayback) streamResolver.playback.replaceClaim(deadIdentity, identity)
-        val entry = try {
-            resolveYoutubeEntry(identity, track.durationMs, claimPlayback, requestedQuality)
-        } catch (failure: Throwable) {
-            if (claimPlayback && streamResolver.playback.requested == identity) {
-                runCatching { streamResolver.playback.replaceClaim(identity, deadIdentity) }
+        val excluded = linkedSetOf(deadVideoId)
+        var lastError: Throwable = deadFailure
+        for (attempt in 0 until 2) {
+            val matchId = try {
+                if (claimPlayback && attempt == 0) PlaybackStartupLog.videoIdLookupStart()
+                innerTube.findBestMatch(
+                    title = track.title,
+                    artist = track.artist,
+                    prefetchStreams = false,
+                    excludedVideoId = deadVideoId,
+                    excludedVideoIds = excluded,
+                    expectedDurationMs = track.durationMs,
+                ).videoId.takeIf { it.isNotBlank() && it !in excluded }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                null
+            } finally {
+                if (claimPlayback && attempt == 0) PlaybackStartupLog.videoIdLookupEnd()
+            } ?: break
+            excluded += matchId
+            val identity = TrackIdentity(matchId, matchId)
+            if (claimPlayback) {
+                streamResolver.playback.replaceClaim(currentClaimIdentity, identity)
+                currentClaimIdentity = identity
             }
-            throw failure
+            try {
+                val entry = resolveYoutubeEntry(identity, track.durationMs, claimPlayback, requestedQuality)
+                return acceptResolvedIdentity(
+                    track = track,
+                    identity = identity,
+                    entry = entry,
+                    requestedIdOverride = matchId,
+                    claimPlayback = claimPlayback,
+                ).copy(rematchedFromVideoId = deadVideoId)
+            } catch (failure: Throwable) {
+                if (failure is CancellationException || failure is com.lastwave.app.playback.resolve.StaleResolveException) {
+                    throw failure
+                }
+                lastError = failure
+                innerTube.reportPlaybackFailure(matchId)
+                if (attempt == 1) throw failure
+            }
         }
-        return acceptResolvedIdentity(
-            track = track,
-            identity = identity,
-            entry = entry,
-            requestedIdOverride = matchId,
-            claimPlayback = claimPlayback,
-        ).copy(rematchedFromVideoId = deadVideoId)
+        throw java.io.IOException(
+            lastError.message ?: "Unable to resolve a playable audio stream for $deadVideoId",
+            lastError,
+        )
     }
 
     private suspend fun vpnYoutubeLoginRequiredExceptionOrNull(): VpnYoutubeLoginRequiredException? {
@@ -9522,10 +9441,7 @@ class MusicPlayer @Inject constructor(
         const val MAX_SILENT_RECOVERIES = 2
         const val PLAYBACK_RETRY_BASE_DELAY_MS = 350L
         const val PLAYBACK_RETRY_JITTER_MS = 250L
-        const val QUEUE_AHEAD_CACHE_TRACKS = 6
-        /** 64 MiB per item: enough for most 320 kbps songs and a useful hi-res portion. */
-        const val QUEUE_AHEAD_CACHE_MAX_BYTES = 64L * 1024 * 1024
-        const val NEXT_TRACK_PREFETCH_BYTES = 2L * 1024 * 1024
+        const val NEXT_TRACK_PREFETCH_BYTES = 128L * 1024
         const val NEXT_TRACK_PREFETCH_SEGMENTS = 3L
         const val NEXT_TRACK_PREFETCH_DELAY_MS = 500L
         /** Delayed start keeps current-track caching off the startup path. */
@@ -9608,8 +9524,6 @@ internal fun PlayableTrack.toMediaItem(resolved: MusicPlayer.ResolvedStream? = n
                         val d = durationMs ?: resolved?.durationMs
                         if (d != null && d > 0L) putLong("durationMs", d)
                         internalTrackId?.takeIf { it.isNotBlank() }?.let { putString("internalTrackId", it) }
-                        (resolved?.sourceName?.takeIf { it.isNotBlank() } ?: sourceName?.takeIf { it.isNotBlank() })
-                            ?.let { putString("sourceName", it) }
                         putString("mediaType", mediaType.name)
                         showId?.takeIf { it.isNotBlank() }?.let { putString("showId", it) }
                     }
@@ -9627,17 +9541,15 @@ internal fun com.lastwave.app.playback.resolve.StreamCache.toPlayerStream(): Mus
     } ?: "WEBM"
     val codec = when {
         rawCodec.contains("OPUS") || rawCodec == "WEBM" -> "OPUS"
-        rawCodec.contains("M4A") || rawCodec.contains("MP4") || rawCodec.contains("MP4A") || rawCodec.contains("AAC") -> "AAC"
+        rawCodec.contains("M4A") || rawCodec.contains("MP4") || rawCodec.contains("MP4A") || rawCodec.contains("AAC") || rawCodec == "HLS" -> "AAC"
         else -> rawCodec
     }
     val cleanMime = ytStream.mimeType?.substringBefore(';')?.trim().orEmpty()
     val headers = buildMap {
         putAll(ytStream.requestHeaders)
-        if (!ytStream.userAgent.isNullOrBlank()) {
+        if (keys.none { it.equals("User-Agent", ignoreCase = true) } && !ytStream.userAgent.isNullOrBlank()) {
             put("User-Agent", ytStream.userAgent)
         }
-        put("Origin", "https://music.youtube.com")
-        put("Referer", "https://music.youtube.com/")
     }
     return MusicPlayer.ResolvedStream(
         url = ytStream.url,
@@ -9653,7 +9565,6 @@ internal fun com.lastwave.app.playback.resolve.StreamCache.toPlayerStream(): Mus
         durationMs = ytStream.durationMs?.takeIf { it > 0 },
         expiresAtEpochMs = ytStream.expiresAtEpochMs,
         userAgent = ytStream.userAgent,
-        sourceName = "YouTube Music",
     )
 }
 
@@ -9696,7 +9607,6 @@ internal fun MediaItem.toPlayableTrack(): PlayableTrack {
         artworkUrl = mediaMetadata.artworkUri?.toString(),
         videoId = mediaId.takeUnless { it.startsWith("query:") || it.startsWith("local:") },
         internalTrackId = mediaMetadata.extras?.getString("internalTrackId"),
-        sourceName = mediaMetadata.extras?.getString("sourceName"),
         playbackUrl = localUri,
         playbackMimeType = localConfiguration?.mimeType,
         durationMs = dur,
