@@ -1,4 +1,4 @@
-// AETHER Constellations renderer, adapted to BitChord's lyric timing model; camera movement stays at 1x.
+// AETHER Constellations renderer, adapted to LastWave's lyric timing model; viewport changes preserve camera continuity.
 // Original project: https://github.com/GHOSTxASR/AETHER (GPL-3.0).
 package com.lastwave.app.ui.player.aether
 
@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -185,6 +186,8 @@ internal fun AetherStarfield(modifier: Modifier = Modifier) {
 @Composable
 internal fun AetherConstellations(
     lines: List<LyricLine>,
+    sceneKey: String,
+    cameraState: ConstellationCameraState,
     position: State<Long>,
     playing: Boolean,
     darkBackground: Boolean = false,
@@ -197,11 +200,12 @@ internal fun AetherConstellations(
     val measurer = rememberTextMeasurer()
     // The exact face selected by the user is shared by the main glyphs and all labels.
     val sharedItalicFont = lyricsFontFamily
-    val bigStyle = remember(sharedItalicFont, fontScale) {
-        TextStyle(fontFamily = sharedItalicFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = (34f * fontScale).sp, lineHeight = (38f * fontScale).sp)
+    // Font size is applied once to the complete scene below, just like handwriting.
+    val bigStyle = remember(sharedItalicFont) {
+        TextStyle(fontFamily = sharedItalicFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = 34.sp, lineHeight = 38.sp)
     }
-    val smallStyle = remember(sharedItalicFont, fontScale) {
-        TextStyle(fontFamily = sharedItalicFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = (10f * fontScale).sp, lineHeight = (12f * fontScale).sp)
+    val smallStyle = remember(sharedItalicFont) {
+        TextStyle(fontFamily = sharedItalicFont, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium, fontSize = 10.sp, lineHeight = 12.sp)
     }
     val reduce = false
     BoxWithConstraints(if (darkBackground) modifier.background(Color.Black) else modifier) {
@@ -220,20 +224,30 @@ internal fun AetherConstellations(
                 )
             }
         }
-        val labels = remember(lines, lyricsFontFamily, fontScale) { HashMap<String, TextLayoutResult>() }
+        val labels = remember(lines, lyricsFontFamily) { HashMap<String, TextLayoutResult>() }
         val density = LocalDensity.current
         val sprites = remember(density) { makeSprites(density) }
         var clock by remember { mutableLongStateOf(position.value) }
-        val camera = remember(figures) { FluidPoint(figures.firstOrNull()?.centre ?: Offset.Zero, CameraSpring) }
+        val cameraSession = remember(cameraState, sceneKey) {
+            cameraState.acquire(sceneKey, figures.firstOrNull()?.centre ?: Offset.Zero, CameraSpring)
+        }
+        val camera = cameraSession.camera
+        DisposableEffect(cameraState, cameraSession) {
+            onDispose { cameraState.release(cameraSession) }
+        }
         var frame by remember { mutableLongStateOf(0L) }
         var seconds by remember { mutableFloatStateOf(0f) }
-        LaunchedEffect(figures, playing, reduce) {
+        LaunchedEffect(figures, playing, reduce, cameraSession) {
+            if (!cameraState.isActive(cameraSession)) return@LaunchedEffect
+            // The incoming layout can be a different width; preserve normalized camera framing.
+            cameraState.updateViewport(cameraSession, w)
             var measuredUpTo = -1
             var base = position.value
             var baseAt = withFrameNanos { it }
             var last = baseAt
             while (true) {
                 val now = withFrameNanos { it }
+                if (!cameraState.isActive(cameraSession)) break
                 if (position.value != base) { base = position.value; baseAt = now }
                 clock = if (playing) base + (now - baseAt) / 1_000_000 else base
                 val dt = ((now - last) / 1e9f).coerceIn(0f, 0.1f)
@@ -260,32 +274,39 @@ internal fun AetherConstellations(
                 if (!playing && (reduce || hypot(camera.velocity.x, camera.velocity.y) < 1f)) break
             }
         }
+        val sceneScale = fontScale.coerceIn(0.7f, 1.5f)
         Canvas(Modifier.fillMaxSize()) {
             frame
             val t = clock
             val cam = camera.value
             val focus = Offset(size.width / 2f, size.height * 0.47f)
-            val origin = focus - cam
-            dust.forEach { d ->
-                val px = ((d.x - cam.x * 0.25f) % size.width + size.width) % size.width
-                val py = ((d.y - cam.y * 0.25f) % size.height + size.height) % size.height
-                val twinkle = 0.62f + 0.38f * sin(seconds * 0.9f + d.phase)
-                drawCircle(Color.White.copy(alpha = d.a * twinkle), radius = d.r, center = Offset(px, py))
-            }
-            if (figures.isEmpty()) return@Canvas
-                val current = figures.indexOfLast { it.start <= t }
-                val from = max(0, current - 3)
-                val to = min(figures.lastIndex, max(current, 0))
-                if (from <= to) for (fi in from..to) {
-                    val f = figures[fi]
-                    val alpha = when {
-                        fi == current -> 1f
-                        fi == current - 1 -> 1f - 0.72f * DimSpring.progress(t - figures[current].start)
-                        fi < current -> 0.28f / (current - fi)
-                        else -> 0f
-                    }
-                    if (alpha > 0.01f) drawFigure(f, fi == current, t, alpha, origin, measurer, labels, sprites, bigStyle, smallStyle)
+            // Scale stars, camera framing, labels and connecting lines as one composition.
+            withTransform({
+                scale(sceneScale, sceneScale, pivot = focus)
+            }) {
+                val origin = focus - cam
+                dust.forEach { d ->
+                    val px = ((d.x - cam.x * 0.25f) % size.width + size.width) % size.width
+                    val py = ((d.y - cam.y * 0.25f) % size.height + size.height) % size.height
+                    val twinkle = 0.62f + 0.38f * sin(seconds * 0.9f + d.phase)
+                    drawCircle(Color.White.copy(alpha = d.a * twinkle), radius = d.r, center = Offset(px, py))
                 }
+                if (figures.isNotEmpty()) {
+                    val current = figures.indexOfLast { it.start <= t }
+                    val from = max(0, current - 3)
+                    val to = min(figures.lastIndex, max(current, 0))
+                    if (from <= to) for (fi in from..to) {
+                        val f = figures[fi]
+                        val alpha = when {
+                            fi == current -> 1f
+                            fi == current - 1 -> 1f - 0.72f * DimSpring.progress(t - figures[current].start)
+                            fi < current -> 0.28f / (current - fi)
+                            else -> 0f
+                        }
+                        if (alpha > 0.01f) drawFigure(f, fi == current, t, alpha, origin, measurer, labels, sprites, bigStyle, smallStyle)
+                    }
+                }
+            }
         }
     }
 }
