@@ -23,9 +23,10 @@ jobs:
     name: Build Release APK
     runs-on: ubuntu-latest
     env:
-      SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      SIGNING_KEY: ${{ secrets.SIGNING_KEY || env.SIGNING_KEY }}
       ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
-      RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD }}
+      RELEASE_STORE_FILE: ${{ secrets.RELEASE_STORE_FILE || env.RELEASE_STORE_FILE }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD || env.RELEASE_STORE_PASSWORD }}
       LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
       LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
 
@@ -90,9 +91,9 @@ jobs:
       - name: Create temporary release signer when permanent key is unavailable
         if: ${{ env.SIGNING_KEY == '' }}
         run: |
-          TEMP_STORE="$RUNNER_TEMP/forkwave-temporary.jks"
+          TEMP_STORE="$RUNNER_TEMP/forkwave-temporary.p12"
           TEMP_PASS="$(openssl rand -hex 24)"
-          keytool -genkeypair -noprompt -keystore "$TEMP_STORE" -storetype JKS -storepass "$TEMP_PASS" -keypass "$TEMP_PASS" -alias temporary_forkwave -keyalg RSA -keysize 2048 -validity 2 -dname "CN=ForkWave Temporary CI,O=Temporary Build,C=IN"
+          keytool -genkeypair -noprompt -keystore "$TEMP_STORE" -storetype PKCS12 -storepass "$TEMP_PASS" -keypass "$TEMP_PASS" -alias temporary_forkwave -keyalg RSA -keysize 2048 -validity 2 -dname "CN=ForkWave Temporary CI,O=Temporary Build,C=IN"
           echo "RELEASE_STORE_FILE=$TEMP_STORE" >> "$GITHUB_ENV"
           echo "RELEASE_STORE_PASSWORD=$TEMP_PASS" >> "$GITHUB_ENV"
           echo "RELEASE_KEY_ALIAS=temporary_forkwave" >> "$GITHUB_ENV"
@@ -106,8 +107,8 @@ jobs:
           LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.ALIAS || secrets.RELEASE_KEY_ALIAS || 'release_key' }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.ALIAS || secrets.RELEASE_KEY_ALIAS || env.RELEASE_KEY_ALIAS || 'release_key' }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD || env.RELEASE_KEY_PASSWORD || env.RELEASE_STORE_PASSWORD }}
         run: ./gradlew :app:assembleRelease --stacktrace
 
       - name: Stage Final APK
