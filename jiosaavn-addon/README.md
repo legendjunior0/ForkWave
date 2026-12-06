@@ -26,7 +26,7 @@ LastWave's LWP package is a declarative JSON configuration; it does not execute 
 
 1. Sign in to Vercel and choose **Add New → Project**.
 2. Import `legendjunior0/ForkWave` from GitHub and authorize repository access if prompted.
-3. Select branch `exp/jiosaavn-http-addon-upstream`.
+3. Select branch `exp/jiosaavn-http-addon-320-match`.
 4. In project configuration set **Root Directory** to `jiosaavn-addon` (enable “Include files outside the root directory” only if Vercel prompts; this addon is self-contained).
 5. Framework preset: **Other**. Build command: `npm run build`. Install command: `npm install`. Output directory: leave blank/default because this deploys serverless API routes, not a static site.
 6. Set Node.js version to 20.x or newer compatible LTS.
