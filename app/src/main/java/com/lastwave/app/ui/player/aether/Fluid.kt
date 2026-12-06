@@ -134,6 +134,20 @@ class FluidValue(initial: Float, private val spring: FluidSpring, private val un
     fun snap(to: Float) {
         value = to; target = to; from = to; velocity = 0f; startVelocity = 0f; elapsed = 0f
     }
+    
+    /**
+     * Remaps the running spring when its coordinate space changes size.
+     * The current value, destination and velocity must move together so a
+     * viewport resize does not turn into a fresh camera animation.
+     */
+    fun rescale(factor: Float) {
+        if (!factor.isFinite() || factor <= 0f || factor == 1f) return
+        value *= factor
+        velocity *= factor
+        target *= factor
+        from *= factor
+        startVelocity *= factor
+    }
 
     /** Pushes it, as a flick would: the spring carries on from here at [v] per second. */
     fun kick(v: Float) {
@@ -293,5 +307,10 @@ class FluidPoint(initial: Offset, spring: FluidSpring) {
     val velocity: Offset get() = Offset(x.velocity, y.velocity)
     fun retarget(to: Offset) { x.retarget(to.x); y.retarget(to.y) }
     fun snap(to: Offset) { x.snap(to.x); y.snap(to.y) }
+    /** Keeps both axes in sync when their viewport dimensions change. */
+    fun rescale(scaleX: Float, scaleY: Float) {
+        x.rescale(scaleX)
+        y.rescale(scaleY)
+    }
     fun step(dt: Float): Offset = Offset(x.step(dt), y.step(dt))
 }
