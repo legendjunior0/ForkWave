@@ -75,7 +75,7 @@ Run the static checks and tests:
 
 ## Status
 
-Experimental. It is designed to be deployed and tested independently before anyone considers merging anything into the Android app. The repository branch contains this addon only; ForkWave core is unchanged.
+Experimental. It is designed to be deployed and tested independently before anyone considers merging anything into the Android app. The repository branch contains this addon only; ForkWave core is unchanged. The branch CI runs the TypeScript check and addon unit tests.
 
 ## Disclaimer
 
