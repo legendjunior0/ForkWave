@@ -425,6 +425,8 @@ internal fun StatsProviderDialog(
     listenBrainzUsername: String,
     libreFmConnected: Boolean,
     libreFmUsername: String,
+    resonanceConnected: Boolean = false,
+    resonanceUsername: String = "",
     onSelect: (com.lastwave.app.ui.home.HomeStatsSource) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -459,6 +461,11 @@ internal fun StatsProviderDialog(
                         com.lastwave.app.ui.home.HomeStatsSource.LIBREFM,
                         libreFmConnected,
                         if (libreFmConnected) "Connected as $libreFmUsername" else "Connect Libre.fm below to use",
+                    ),
+                    Triple(
+                        com.lastwave.app.ui.home.HomeStatsSource.RESONANCE,
+                        resonanceConnected,
+                        if (resonanceConnected) "Connected as $resonanceUsername" else "Connect Resonance below to use",
                     ),
                 )
                 options.forEach { (source, enabled, subtitle) ->

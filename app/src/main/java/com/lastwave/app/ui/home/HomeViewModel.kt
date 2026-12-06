@@ -54,6 +54,7 @@ enum class HomeStatsSource(val label: String, val service: ExtraService? = null)
     LIBREFM("Libre.fm", ExtraService.LIBREFM),
     LISTENBRAINZ("ListenBrainz", ExtraService.LISTENBRAINZ),
     LAST_FM("Last.fm"),
+    RESONANCE("Resonance", ExtraService.RESONANCE),
 }
 
 internal fun resolveStatsSource(
@@ -61,6 +62,7 @@ internal fun resolveStatsSource(
     lastFmConnected: Boolean,
     listenBrainzConnected: Boolean,
     libreFmConnected: Boolean,
+    resonanceConnected: Boolean = false,
 ): HomeStatsSource {
     val preferred = HomeStatsSource.entries.firstOrNull { it.name == preferredId }
     val usable = when (preferred) {
@@ -68,6 +70,7 @@ internal fun resolveStatsSource(
         HomeStatsSource.LAST_FM -> lastFmConnected
         HomeStatsSource.LISTENBRAINZ -> listenBrainzConnected
         HomeStatsSource.LIBREFM -> libreFmConnected
+        HomeStatsSource.RESONANCE -> resonanceConnected
         null -> false
     }
     if (preferred != null && usable) return preferred
@@ -75,6 +78,7 @@ internal fun resolveStatsSource(
         lastFmConnected -> HomeStatsSource.LAST_FM
         listenBrainzConnected -> HomeStatsSource.LISTENBRAINZ
         libreFmConnected -> HomeStatsSource.LIBREFM
+        resonanceConnected -> HomeStatsSource.RESONANCE
         else -> HomeStatsSource.LOCAL
     }
 }
@@ -341,24 +345,28 @@ class HomeViewModel @Inject constructor(
                 sessionPreferences.session.filter { it.isLoaded },
                 extraScrobblerPreferences.account(ExtraService.LISTENBRAINZ),
                 extraScrobblerPreferences.account(ExtraService.LIBREFM),
+                extraScrobblerPreferences.account(ExtraService.RESONANCE),
                 requestedStatsSource,
-            ) { session, listenBrainz, libreFm, requested ->
+            ) { session, listenBrainz, libreFm, resonance, requested ->
                 val connected = isLastFmUsername(session.username) && session.apiKey.isNotBlank()
                 val options = buildList {
                     add(HomeStatsOption(HomeStatsSource.LOCAL))
                     if (libreFm.connected) add(HomeStatsOption(HomeStatsSource.LIBREFM, libreFm.user))
                     if (listenBrainz.connected) add(HomeStatsOption(HomeStatsSource.LISTENBRAINZ, listenBrainz.user))
                     if (connected) add(HomeStatsOption(HomeStatsSource.LAST_FM, session.username))
+                    if (resonance.connected) add(HomeStatsOption(HomeStatsSource.RESONANCE, resonance.user))
                 }
                 val source = resolveStatsSource(
                     preferredId = requested?.name,
                     lastFmConnected = connected,
                     listenBrainzConnected = listenBrainz.connected,
                     libreFmConnected = libreFm.connected,
+                    resonanceConnected = resonance.connected,
                 )
                 val account = when (source) {
                     HomeStatsSource.LISTENBRAINZ -> listenBrainz
                     HomeStatsSource.LIBREFM -> libreFm
+                    HomeStatsSource.RESONANCE -> resonance
                     else -> null
                 }
                 StatsSelection(

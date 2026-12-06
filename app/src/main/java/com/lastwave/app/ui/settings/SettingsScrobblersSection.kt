@@ -85,7 +85,7 @@ internal fun ScrobblerIntegrationCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconBadge(
-                    icon = if (service == ExtraService.LISTENBRAINZ) SettingsServiceGlyphs.ListenBrainz else Icons.Rounded.Album,
+                    icon = when (service) { ExtraService.LISTENBRAINZ -> SettingsServiceGlyphs.ListenBrainz; ExtraService.RESONANCE -> Icons.Rounded.Album; else -> Icons.Rounded.Album },
                     container = MaterialTheme.colorScheme.primaryContainer,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -120,7 +120,11 @@ internal fun ScrobblerIntegrationCard(
                 ExpressiveLoadingIndicator(message = stringResource(R.string.set_scrobbler_connecting, service.displayName))
             } else if (!account.connected) {
                 Text(
-                    stringResource(if (usesToken) R.string.set_scrobbler_lb_desc else R.string.set_scrobbler_lf_desc),
+                    when (service) {
+                        ExtraService.RESONANCE -> "Connect your Resonance account to use its listening history and statistics. Your password is only used to sign in; the session token is stored locally."
+                        ExtraService.LISTENBRAINZ -> stringResource(R.string.set_scrobbler_lb_desc)
+                        ExtraService.LIBREFM -> stringResource(R.string.set_scrobbler_lf_desc)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -161,9 +165,11 @@ internal fun ScrobblerIntegrationCard(
                 ) { Text(stringResource(R.string.set_scrobbler_connect, service.displayName)) }
                 if (usesToken) {
                     TextButton(onClick = onOpenTokenPage) { Text(stringResource(R.string.set_scrobbler_get_token)) }
+                } else if (service == ExtraService.RESONANCE) {
+                    Text("Server is optional. Leave it blank to use the official Resonance service.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (usesToken && account.connected) {
+            if (service == ExtraService.LISTENBRAINZ && account.connected) {
                 ListenBrainzLocalHistory(account)
             }
             connection.error?.let {

@@ -317,7 +317,7 @@ enum class SettingsTab(
         subtitleRes = R.string.set_cat_audio_sub,
         title = "Audio",
         subtitle = "Streaming quality, Audio engine, Output & Loudness",
-        icon = Icons.Rounded.GraphicEq,
+        icon = Icons.Rounded.Album,
     ),
     APPEARANCE(
         titleRes = R.string.set_cat_appear,
@@ -410,6 +410,7 @@ internal val connectorSettingsTabs = listOf(SettingsTab.YOUTUBE, SettingsTab.SPO
 private enum class ScrobblerSettingsPage(val title: String, val service: ExtraService?) {
     LIBREFM("Libre.fm", ExtraService.LIBREFM),
     LISTENBRAINZ("ListenBrainz", ExtraService.LISTENBRAINZ),
+    RESONANCE("Resonance", ExtraService.RESONANCE),
     LASTFM("Last.fm", null),
 }
 
@@ -478,6 +479,7 @@ fun SettingsScreen(
     val isLastFmConnected by viewModel.isLastFmConnected.collectAsStateWithLifecycle()
     val listenBrainzAccount by viewModel.listenBrainzAccount.collectAsStateWithLifecycle()
     val libreFmAccount by viewModel.libreFmAccount.collectAsStateWithLifecycle()
+    val resonanceAccount by viewModel.resonanceAccount.collectAsStateWithLifecycle()
     val scrobblerConnections by viewModel.scrobblerConnections.collectAsStateWithLifecycle()
     val hasApiKey by viewModel.hasApiKey.collectAsStateWithLifecycle()
     val lastFmAuthUrl by viewModel.lastFmAuthUrl.collectAsStateWithLifecycle()
@@ -505,6 +507,7 @@ fun SettingsScreen(
         lastFmConnected = lastFmStatsReady,
         listenBrainzConnected = listenBrainzAccount.connected,
         libreFmConnected = libreFmAccount.connected,
+        resonanceConnected = resonanceAccount.connected,
     )
     var showQualityDialog by remember { mutableStateOf(false) }
     var editingCellularQuality by remember { mutableStateOf(false) }
@@ -829,7 +832,7 @@ fun SettingsScreen(
                                             position = position,
                                         )
                                         1 -> SettingsActionCard(
-                                            icon = Icons.Rounded.GraphicEq,
+                                            icon = Icons.Rounded.Album,
                                             iconContainer = MaterialTheme.colorScheme.primaryContainer,
                                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                                             title = stringResource(R.string.set_cat_audio),
@@ -2186,6 +2189,9 @@ fun SettingsScreen(
                                             com.lastwave.app.ui.home.HomeStatsSource.LIBREFM ->
                                                 if (libreFmAccount.user.isNotBlank()) "${activeStatsProvider.label} • ${libreFmAccount.user}"
                                                 else activeStatsProvider.label
+                                            com.lastwave.app.ui.home.HomeStatsSource.RESONANCE ->
+                                                if (resonanceAccount.user.isNotBlank()) "${activeStatsProvider.label} • ${resonanceAccount.user}"
+                                                else activeStatsProvider.label
                                         }
                                         SettingsActionCard(
                                             icon = Icons.Rounded.BarChart,
@@ -2208,6 +2214,7 @@ fun SettingsScreen(
                                         val account = when (page) {
                                             ScrobblerSettingsPage.LIBREFM -> libreFmAccount
                                             ScrobblerSettingsPage.LISTENBRAINZ -> listenBrainzAccount
+                                            ScrobblerSettingsPage.RESONANCE -> resonanceAccount
                                             ScrobblerSettingsPage.LASTFM -> null
                                         }
                                         val connected = account?.connected ?: isLastFmConnected
@@ -2218,6 +2225,7 @@ fun SettingsScreen(
                                                 ScrobblerSettingsPage.LASTFM -> QualityGlyphs.LastFm
                                                 ScrobblerSettingsPage.LISTENBRAINZ -> SettingsServiceGlyphs.ListenBrainz
                                                 ScrobblerSettingsPage.LIBREFM -> Icons.Rounded.Album
+                                                ScrobblerSettingsPage.RESONANCE -> Icons.Rounded.Album
                                             },
                                             iconContainer = MaterialTheme.colorScheme.primaryContainer,
                                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -2263,6 +2271,16 @@ fun SettingsScreen(
                                                     viewModel.showToast(context.getString(R.string.set_scrobbler_browser_error))
                                                 }
                                             },
+                                        )
+                                    }
+                                    ScrobblerSettingsPage.RESONANCE -> {
+                                        ScrobblerIntegrationCard(
+                                            service = ExtraService.RESONANCE,
+                                            account = resonanceAccount,
+                                            connection = scrobblerConnections[ExtraService.RESONANCE] ?: ScrobblerConnectionState(),
+                                            isHighlighted = highlightedSettingId == "resonance.connect",
+                                            onConnect = viewModel::connectResonance,
+                                            onDisconnect = { viewModel.disconnectScrobbler(ExtraService.RESONANCE) },
                                         )
                                     }
                                     ScrobblerSettingsPage.LASTFM -> {
@@ -2764,6 +2782,8 @@ fun SettingsScreen(
             listenBrainzUsername = listenBrainzAccount.user,
             libreFmConnected = libreFmAccount.connected,
             libreFmUsername = libreFmAccount.user,
+            resonanceConnected = resonanceAccount.connected,
+            resonanceUsername = resonanceAccount.user,
             onSelect = { source ->
                 viewModel.setStatsProvider(source.name)
                 showStatsProviderDialog = false

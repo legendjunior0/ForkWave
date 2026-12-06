@@ -54,6 +54,7 @@ data class ExtraStatsData(
 class ExtraStatsRepository @Inject constructor(
     private val listenBrainz: ListenBrainzClient,
     private val libreFm: LibreFmClient,
+    private val resonance: ResonanceStatsClient,
 ) {
     private data class CachedStats(val data: ExtraStatsData, val cachedAtMs: Long)
     private val statsCache = ConcurrentHashMap<String, CachedStats>()
@@ -104,6 +105,7 @@ class ExtraStatsRepository @Inject constructor(
                     when (service) {
                         ExtraService.LIBREFM -> libreStats(account)
                         ExtraService.LISTENBRAINZ -> brainzStats(resolveBrainzUser(account))
+                        ExtraService.RESONANCE -> resonanceStats(account)
                     }
                 }.also { res ->
                     res.getOrNull()?.let { data ->
@@ -162,6 +164,7 @@ class ExtraStatsRepository @Inject constructor(
         when (service) {
             ExtraService.LIBREFM -> libreRecent(account, page)
             ExtraService.LISTENBRAINZ -> brainzRecent(resolveBrainzUser(account), page, before)
+            ExtraService.RESONANCE -> resonanceRecent(account, page, before)
         }
     }
 
@@ -256,6 +259,49 @@ class ExtraStatsRepository @Inject constructor(
             topTracks30Days = month?.items("track")?.mapNotNull(::libreTrack) ?: rankTracks(within(recent.tracks, 30)),
             topArtists = topArtists, topAlbums = topAlbums, warning = warnings.joinToString(" ").ifBlank { null },
             totalPages = recent.totalPages, username = account.user,
+        )
+    }
+
+
+    private fun resonanceAccount(account: ScrobblerAccount) = ResonanceAccount(
+        credential = account.credential,
+        user = account.user,
+        server = normalizeServer(account.server, ResonanceStatsClient.OFFICIAL_SERVER),
+    )
+
+    private suspend fun resonanceStats(account: ScrobblerAccount): ExtraStatsData {
+        val result = resonance.fetch(resonanceAccount(account)).getOrThrow()
+        val recent = result.recent
+        val earliest = recent.mapNotNull { it.timestampMillis }.minOrNull()
+        return ExtraStatsData(
+            stats = result.stats,
+            recent = recent,
+            nowPlaying = null,
+            topTracks = result.topTracks,
+            topTracks7Days = rankTracks(within(recent, 7)),
+            topTracks30Days = rankTracks(within(recent, 30)),
+            topArtists = result.topArtists,
+            topAlbums = result.topAlbums,
+            username = result.username,
+            totalPages = 1,
+            cursor = null,
+        )
+    }
+
+    private suspend fun resonanceRecent(account: ScrobblerAccount, page: Int, before: Long?): ExtraStatsPage {
+        if (page > 1) return ExtraStatsPage(emptyList(), page = page, totalPages = page)
+        val result = resonance.fetch(resonanceAccount(account)).getOrThrow()
+        val tracks = if (before == null) result.recent else result.recent.filter {
+            (it.timestampMillis ?: Long.MAX_VALUE) / 1000L < before
+        }
+        val cursor = tracks.mapNotNull { it.timestampMillis }.minOrNull()?.div(1000L)
+        return ExtraStatsPage(
+            tracks = tracks,
+            page = page,
+            totalPages = page,
+            cursor = null,
+            totalScrobbles = result.stats.scrobbles,
+            albums = result.topAlbums,
         )
     }
 
