@@ -103,6 +103,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -151,10 +152,12 @@ import com.lastwave.app.data.model.RecentTrack
 import com.lastwave.app.data.music.YouTubeMusicTrack
 import com.lastwave.app.data.music.HomeChip
 import com.lastwave.app.data.music.HomeShelf
+import com.lastwave.app.data.music.HomeShelfItem
 import com.lastwave.app.playback.PlayableTrack
 import com.lastwave.app.ui.common.ArtworkImage
 import com.lastwave.app.ui.common.ExpressiveHeader
-import com.lastwave.app.ui.common.ExpressiveShuffleButton
+import com.lastwave.app.ui.common.ExpressiveGroupTrackRow
+import com.lastwave.app.ui.common.groupPositionFor
 import com.lastwave.app.ui.common.HeaderActionIcon
 import com.lastwave.app.ui.common.TrackContextMenuSheet
 import com.lastwave.app.ui.common.TrackMiniTrayData
@@ -206,6 +209,13 @@ fun FeedScreen(
     artistAlbumNavigator: ArtistAlbumNavigator = hiltViewModel<ArtistAlbumNavBridgeFeed>().navigator,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val musicRecommendations = remember(state.chipShelves) {
+        state.chipShelves.asSequence()
+            .flatMap { it.items.asSequence() }
+            .filterIsInstance<HomeShelfItem.Track>()
+            .map { it.track }
+            .toList()
+    }
     BackHandler(enabled = state.selectedChip != null) {
         viewModel.selectChip(null)
     }
@@ -296,8 +306,9 @@ fun FeedScreen(
             total > 0 && last >= total - 3
         }
     }
-    LaunchedEffect(shouldLoadMore, state.pagedShelves.size, state.chipShelves.size, state.isChipActive) {
-        if (shouldLoadMore && !state.isLoading && !state.isLoadingMore && !state.isRefreshing && !state.isChipLoading) {
+    LaunchedEffect(shouldLoadMore, state.pagedShelves.size, state.chipShelves.size, musicRecommendations.size, state.chipContinuationToken, state.selectedChip, state.isChipLoading, state.isLoading, state.isRefreshing) {
+        val prefetchMusic = state.isMusicChipActive && musicRecommendations.size < 28 && state.musicRequestCount < 4
+        if ((shouldLoadMore || prefetchMusic) && (!state.isLoading || state.isChipActive) && !state.isLoadingMore && !state.isRefreshing && !state.isChipLoading) {
             viewModel.loadMoreHomeShelves()
         }
     }
@@ -397,7 +408,7 @@ fun FeedScreen(
                         },
                     ),
             ) {
-                if (state.isLoading) {
+                if (state.isLoading && !state.isChipActive) {
                 Box(Modifier.padding(top = listTopInset)) { FeedLoadingSkeleton() }
             } else if (!hasFeedContent) {
                 Box(Modifier.padding(top = listTopInset)) {
@@ -808,7 +819,16 @@ fun FeedScreen(
                     if (state.isChipActive) {
                         if (state.isChipLoading) {
                             item(key = "chip_loading_skeleton", contentType = "shelf") {
-                                HomeContainerSection(shape = RoundedCornerShape(28.dp)) {
+                                if (state.isMusicChipActive && state.isRefreshIndicatorVisible) {
+                                    Spacer(Modifier.height(128.dp))
+                                } else if (state.isMusicChipActive) {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().height(128.dp).padding(16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        ExpressiveInlineLoadingIndicator(size = 52.dp)
+                                    }
+                                } else HomeContainerSection(shape = RoundedCornerShape(28.dp)) {
                                     Column(verticalArrangement = Arrangement.spacedBy(CardTokens.sectionGap)) {
                                         com.lastwave.app.ui.feed.cards.ShelfSquareSkeletonRow(
                                             cardWidth = com.lastwave.app.ui.feed.cards.rememberSquareCardWidth(),
@@ -818,6 +838,42 @@ fun FeedScreen(
                                         )
                                     }
                                 }
+                            }
+                        } else if (state.isMusicChipActive) {
+                            if (musicRecommendations.isEmpty() && state.chipContinuationToken == null) {
+                                item(key = "music_empty_state", contentType = "empty_state") {
+                                    Text(
+                                        text = stringResource(R.string.feed_music_no_songs),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                            itemsIndexed(
+                                items = musicRecommendations,
+                                key = { _, track -> "music_${track.videoId}" },
+                                contentType = { _, _ -> "music_track" },
+                            ) { index, track ->
+                                ExpressiveGroupTrackRow(
+                                    title = track.title,
+                                    subtitle = track.artist,
+                                    position = groupPositionFor(index, musicRecommendations.size),
+                                    onClick = { viewModel.playTracksQueue(musicRecommendations, index, "Music") },
+                                    onLongClick = { miniTrayTrack = trackTray(track, "Music", viewModel::playTrack) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 1.5.dp),
+                                    leading = {
+                                        ArtworkImage(
+                                            name = track.title,
+                                            artist = track.artist,
+                                            embeddedUrl = track.artworkUrl,
+                                            fallbackIcon = Icons.Rounded.MusicNote,
+                                            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
+                                        )
+                                    },
+                                )
                             }
                         } else if (state.chipShelves.isEmpty()) {
                             item(key = "chip_empty_state", contentType = "shelf") {
@@ -844,6 +900,7 @@ fun FeedScreen(
                                             onPlayTrack = { track, title -> viewModel.playTrack(track, title) },
                                             onPlayTracksQueue = { tracks, idx, title -> viewModel.playTracksQueue(tracks, idx, title) },
                                             onShuffleTracksQueue = { tracks, title -> viewModel.shuffleTracksQueue(tracks, title) },
+                                            onEnqueueTracksQueue = { tracks, title -> viewModel.enqueueTracks(tracks, title) },
                                             onOpenFeedPlaylist = onOpenFeedPlaylist,
                                             onOpenAlbum = { title, artist, id -> artistAlbumNavigator.openAlbum(title, artist, id) },
                                             onTrackLongClick = { tray -> miniTrayTrack = tray },
@@ -937,6 +994,7 @@ fun FeedScreen(
                                                 onPlayTrack = { track, title -> viewModel.playTrack(track, title) },
                                                 onPlayTracksQueue = { tracks, idx, title -> viewModel.playTracksQueue(tracks, idx, title) },
                                                 onShuffleTracksQueue = { tracks, title -> viewModel.shuffleTracksQueue(tracks, title) },
+                                                onEnqueueTracksQueue = { tracks, title -> viewModel.enqueueTracks(tracks, title) },
                                                 onOpenFeedPlaylist = onOpenFeedPlaylist,
                                                 onOpenAlbum = { title, artist, id -> artistAlbumNavigator.openAlbum(title, artist, id) },
                                                 onTrackLongClick = { tray -> miniTrayTrack = tray },
@@ -1066,7 +1124,7 @@ fun FeedScreen(
                                             FeedSectionHeader(
                                                 title = stringResource(R.string.feed_quick_picks),
                                                 subtitle = stringResource(R.string.feed_trending_worth),
-                                                onShuffleClick = { viewModel.shuffleTracksQueue(sectionTracks, "Quick Picks") },
+                                                onAddToQueueClick = { viewModel.enqueueTracks(sectionTracks, "Quick Picks") },
                                                 onLongClick = { sectionMenuTarget = "quick_picks" to "Quick Picks" },
                                             )
                                             QuickPicksRows(
@@ -1106,7 +1164,7 @@ fun FeedScreen(
                                                 FeedSectionHeader(
                                                     title = section.title,
                                                     subtitle = section.subtitle,
-                                                    onShuffleClick = { viewModel.shuffleTracksQueue(section.items, section.title) },
+                                                    onAddToQueueClick = { viewModel.enqueueTracks(section.items, section.title) },
                                                     onLongClick = { sectionMenuTarget = "because_you_listen_to" to section.title },
                                                 )
                                                 FeedMediaRow(
@@ -1146,7 +1204,7 @@ fun FeedScreen(
                                             FeedSectionHeader(
                                                 title = stringResource(R.string.feed_fresh),
                                                 subtitle = stringResource(R.string.feed_fresh_sub),
-                                                onShuffleClick = { viewModel.shuffleTracksQueue(state.feedData.freshFinds, "Fresh Finds") },
+                                                onAddToQueueClick = { viewModel.enqueueTracks(state.feedData.freshFinds, "Fresh Finds") },
                                                 onLongClick = { sectionMenuTarget = "fresh_finds" to "Fresh Finds" },
                                             )
                                             FeedMediaRow(
@@ -1186,7 +1244,7 @@ fun FeedScreen(
                                             FeedSectionHeader(
                                                 title = stringResource(R.string.feed_jump),
                                                 subtitle = stringResource(R.string.feed_jump_sub),
-                                                onShuffleClick = { viewModel.playRecentQueue(state.feedData.jumpBackIn.shuffled(), 0) },
+                                                onAddToQueueClick = { viewModel.enqueueRecentTracks(state.feedData.jumpBackIn) },
                                                 onLongClick = { sectionMenuTarget = "jump_back_in" to "Jump Back In" },
                                             )
                                             FeedMediaRow(
@@ -1307,7 +1365,7 @@ fun FeedScreen(
                                             FeedSectionHeader(
                                                 title = stringResource(R.string.feed_favorites),
                                                 subtitle = stringResource(R.string.feed_favorites_sub),
-                                                onShuffleClick = { viewModel.playGeneratedQueue(state.feedData.heavyRotation.shuffled(), 0, "Heavy Rotation") },
+                                                onAddToQueueClick = { viewModel.enqueueGeneratedTracks(state.feedData.heavyRotation) },
                                                 onLongClick = { sectionMenuTarget = "heavy_rotation" to "Heavy Rotation" },
                                             )
                                             FeedMediaRow(
@@ -1380,7 +1438,7 @@ fun FeedScreen(
                                             FeedSectionHeader(
                                                 title = stringResource(R.string.feed_trending),
                                                 subtitle = stringResource(R.string.feed_trending_sub),
-                                                onShuffleClick = { viewModel.shuffleTracksQueue(state.feedData.charts, "Top Charts") },
+                                                onAddToQueueClick = { viewModel.enqueueTracks(state.feedData.charts, "Top Charts") },
                                                 onLongClick = { sectionMenuTarget = "trending_charts" to "Trending Charts" },
                                             )
                                             LazyRow(
@@ -1544,6 +1602,7 @@ fun FeedScreen(
                                                     onPlayTrack = { track, title -> viewModel.playTrack(track, title) },
                                                     onPlayTracksQueue = { tracks, idx, title -> viewModel.playTracksQueue(tracks, idx, title) },
                                                     onShuffleTracksQueue = { tracks, title -> viewModel.shuffleTracksQueue(tracks, title) },
+                                                    onEnqueueTracksQueue = { tracks, title -> viewModel.enqueueTracks(tracks, title) },
                                                     onOpenFeedPlaylist = onOpenFeedPlaylist,
                                                     onOpenAlbum = { title, artist, id -> artistAlbumNavigator.openAlbum(title, artist, id) },
                                                     onTrackLongClick = { tray -> miniTrayTrack = tray },
@@ -1604,7 +1663,7 @@ fun FeedScreen(
                         }
                     }
 
-                    if (state.isLoadingMore && hasAnyFeedSections) {
+                    if (state.isLoadingMore && (hasAnyFeedSections || state.isMusicChipActive)) {
                         item(key = "loading_more_indicator", contentType = "loading") {
                             Box(
                                 modifier = Modifier
@@ -1612,7 +1671,7 @@ fun FeedScreen(
                                     .padding(20.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                ExpressiveInlineLoadingIndicator()
+                                ExpressiveInlineLoadingIndicator(size = if (state.isMusicChipActive) 40.dp else 22.dp)
                             }
                         }
                     }
