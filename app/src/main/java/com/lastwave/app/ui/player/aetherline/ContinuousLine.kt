@@ -74,16 +74,19 @@ internal fun ContinuousLine(
                 liveRegion = LiveRegionMode.Polite
             },
     ) {
-        val aspect = if (constraints.maxWidth > 0) constraints.maxHeight.toFloat() / constraints.maxWidth else 1f
-        // Rounded so a resize by a pixel or two doesn't rebuild the drawing.
-        val shape = (aspect * 50f).toInt() / 50f
+        // Keep the handwriting's virtual paper stable across inline/fullscreen changes.
+        // The actual viewport is handled by LinePainter; changing its aspect here would rebuild
+        // every phrase and move the camera when AnimatedContent swaps layouts.
+        val shape = remember(trackKey) { 1f }
         val context = LocalContext.current
         val outlines = remember(context, lyricsTypeface) { OutlineGlyphs(context, lyricsTypeface) }
+        // Keep the last complete drawing visible while a new track/script is prepared.
+        // Clearing value first caused a visible text vanish and restarted the camera/playhead.
         val composition by produceState<LineComposition?>(null, script, trackKey, shape, lyricsTypeface) {
-            value = null
-            value = withContext(Dispatchers.Default) {
+            val prepared = withContext(Dispatchers.Default) {
                 LineComposition(script, LineComposition.seedOf(trackKey), shape, outlines::glyph, outlines::word)
             }
+            value = prepared
         }
         val current = composition ?: return@BoxWithConstraints
         val painter = remember(density) { LinePainter(density) }
