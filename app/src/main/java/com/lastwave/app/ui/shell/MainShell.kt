@@ -928,7 +928,7 @@ fun MainShell(
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Radio engine", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text("Recommendation Engine", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             Text(
                                 if (activeRecommendationSource == com.lastwave.app.data.local.RecommendationSource.SPOTIFY)
                                     "Spotify · Tap to switch to YouTube Music"
