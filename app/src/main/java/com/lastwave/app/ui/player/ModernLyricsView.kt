@@ -530,7 +530,8 @@ fun ModernLyricsPanel(
                                             lyricsStyle = lyricsStyle,
                                             lyricsOffsetMs = lyricsOffsetMs,
                                             fontScale = effectiveFontScale,
-                                            renderScale = if (isFullscreen) 1.12f else 1f,
+                                            // Keep AETHER's scene scale identical in semi-full and fullscreen; the viewport alone changes.
+                                             renderScale = 1f,
                                             subLines = visibleSubLines,
                                             displayMode = displayMode,
                                             subReveal = { subReveal.value },
