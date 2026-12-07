@@ -23,6 +23,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -62,6 +63,8 @@ import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -69,6 +72,7 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -302,6 +306,7 @@ fun MainShell(
     }
     val musicPlayer = com.lastwave.app.ui.player.LocalMusicPlayer.current
     var showAccountMenu by remember { mutableStateOf(false) }
+    var showProfileImageMenu by remember { mutableStateOf(false) }
     var showJamSheet by remember { mutableStateOf(false) }
     val ytConnection by mainShellViewModel.ytConnection.collectAsStateWithLifecycle()
     val settings by mainShellViewModel.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -675,45 +680,55 @@ fun MainShell(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.Start),
                 ) {
-                    com.lastwave.app.ui.home.ProfileAvatar(
-                        avatarUrl = ytConnection.photoUrl.takeIf { ytConnection.isConnected },
-                        modifier = Modifier.size(64.dp),
-                    )
-                    Column(
-                        horizontalAlignment = Alignment.Start,
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { profileImagePicker.launch(arrayOf("image/*")) }
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.CenterStart,
+                    Box {
+                        com.lastwave.app.ui.home.ProfileAvatar(
+                            avatarUrl = ytConnection.photoUrl.takeIf { ytConnection.isConnected },
+                            modifier = Modifier.size(64.dp).combinedClickable(
+                                onClick = {},
+                                onLongClick = { showProfileImageMenu = true },
+                            ),
+                        )
+                        DropdownMenu(
+                            expanded = showProfileImageMenu,
+                            onDismissRequest = { showProfileImageMenu = false },
                         ) {
-                            Text(
-                                text = textContext.getString(R.string.profile_picture_change),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = customProfileImage != null) {
-                                    profileImageViewModel.resetImage(context)
-                                }
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Text(
-                                text = textContext.getString(R.string.common_reset),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (customProfileImage != null) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                            DropdownMenuItem(
+                                text = { Text("Change profile picture") },
+                                onClick = {
+                                    showProfileImageMenu = false
+                                    profileImagePicker.launch(arrayOf("image/*"))
                                 },
                             )
+                            DropdownMenuItem(
+                                enabled = customProfileImage != null,
+                                text = { Text("Reset profile picture") },
+                                onClick = {
+                                    showProfileImageMenu = false
+                                    profileImageViewModel.resetImage(context)
+                                },
+                            )
+                        }
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = ytConnection.accountName.takeIf { ytConnection.isConnected && it.isNotBlank() }
+                                ?: "Google account",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(
+                            onClick = {
+                                showAccountMenu = false
+                                onOpenYouTubeLogin()
+                            },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                        ) {
+                            Text("Switch account", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -835,7 +850,7 @@ fun MainShell(
                         if (castAvailable) routeButton?.performClick()
                         else android.widget.Toast.makeText(context, context.getString(R.string.cast_unavailable), android.widget.Toast.LENGTH_SHORT).show()
                     },
-                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.BOTTOM),
+                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.MIDDLE),
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -874,6 +889,53 @@ fun MainShell(
                         Column(Modifier.weight(1f)) {
                             Text(textContext.getString(R.string.menu_cast_short), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             Text(textContext.getString(R.string.profile_stream_to_tv_or_speaker), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                // One-tap source engine selector: this controls the active
+                // recommendation/radio engine (Spotify or YouTube Music).
+                val activeRecommendationSource = settings?.recommendationSource
+                    ?: com.lastwave.app.data.local.RecommendationSource.YOUTUBE_MUSIC
+                Surface(
+                    onClick = {
+                        val next = if (activeRecommendationSource == com.lastwave.app.data.local.RecommendationSource.SPOTIFY) {
+                            com.lastwave.app.data.local.RecommendationSource.YOUTUBE_MUSIC
+                        } else {
+                            com.lastwave.app.data.local.RecommendationSource.SPOTIFY
+                        }
+                        scope.launch { mainShellViewModel.settingsPreferences.setRecommendationSource(next) }
+                    },
+                    shape = com.lastwave.app.ui.common.groupShape(com.lastwave.app.ui.common.GroupPosition.BOTTOM),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.SwapHoriz,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Playback engine", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                if (activeRecommendationSource == com.lastwave.app.data.local.RecommendationSource.SPOTIFY)
+                                    "Spotify · Tap to switch to YouTube Music"
+                                else "YouTube Music · Tap to switch to Spotify",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
