@@ -140,15 +140,6 @@ internal fun ContinuousLine(
                             ),
                             blendMode = BlendMode.DstIn,
                         )
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                yStop to Color.Black,
-                                (1f - yStop) to Color.Black,
-                                1f to Color.Transparent,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
                     },
             ) {
                 @Suppress("UNUSED_EXPRESSION")
