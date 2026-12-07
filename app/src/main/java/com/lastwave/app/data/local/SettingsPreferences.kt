@@ -257,6 +257,8 @@ data class MiscSettings(
     /** When true (default), shows AutoEQ and Parametric EQ card in Now Playing audio controls sheet. */
     val showAutoEqInVolumePanel: Boolean = true,
     val wordByWordLyrics: Boolean = true,
+    /** Share found ISRCs and synced lyrics with the LastWave lyrics catalogue. */
+    val contributeLyrics: Boolean = true,
     /** Preferred lyrics source (Settings -> Experimental -> Lyrics Provider).
      *  AUTO races all providers (fastest valid word-sync wins); an explicit
      *  pick is tried first with the rest as fallback. */
@@ -298,7 +300,7 @@ data class MiscSettings(
      *  When false, fluid background moves at a steady constant speed. */
     val fluidBeatSyncEnabled: Boolean = false,
     /** When true, keeps the screen from turning off when the user has the lyrics view open. */
-    val keepLyricsScreenAwake: Boolean = false,
+    val keepLyricsScreenAwake: Boolean = true,
     /** Seconds of inactivity before the floating lyrics buttons (font size,
      *  fullscreen) fade out on the Lyrics screen; 0 = Never. Default 5. */
     val lyricsButtonsAutoHideSeconds: Int = 5,
@@ -547,6 +549,7 @@ class SettingsPreferences @Inject constructor(
         val BIT_PERFECT_ENABLED = booleanPreferencesKey("lw_bit_perfect_enabled")
         val DSD_OUTPUT_MODE = stringPreferencesKey("lw_dsd_output_mode")
         val WORD_BY_WORD_LYRICS = booleanPreferencesKey("lw_word_by_word_lyrics")
+        val CONTRIBUTE_LYRICS = booleanPreferencesKey("lw_contribute_lyrics")
         val LYRICS_PROVIDER = stringPreferencesKey("lw_lyrics_provider")
         val RECOMMENDATION_SOURCE = stringPreferencesKey("lw_recommendation_source")
         val STATS_PROVIDER = stringPreferencesKey("lw_stats_provider")
@@ -686,6 +689,7 @@ class SettingsPreferences @Inject constructor(
                 isBitPerfectEnabled = p.readSafely(Keys.BIT_PERFECT_ENABLED) ?: false,
                 dsdOutputMode = DsdOutputMode.fromId(p.readSafely(Keys.DSD_OUTPUT_MODE)),
                 wordByWordLyrics = p.readSafely(Keys.WORD_BY_WORD_LYRICS) ?: true,
+                contributeLyrics = p.readSafely(Keys.CONTRIBUTE_LYRICS) ?: true,
                 lyricsProvider = LyricsProvider.fromId(p.readSafely(Keys.LYRICS_PROVIDER)),
                 recommendationSource = RecommendationSource.fromId(p.readSafely(Keys.RECOMMENDATION_SOURCE)),
                 statsProvider = p.readSafely(Keys.STATS_PROVIDER)?.takeIf { it.isNotBlank() },
@@ -712,7 +716,7 @@ class SettingsPreferences @Inject constructor(
                     ?.takeIf { it.isNotBlank() } ?: "#7C4DFF",
                 lyricsRotatingBackgroundEnabled = p.readSafely(Keys.LYRICS_ROTATING_BACKGROUND_ENABLED) ?: false,
                 fluidBeatSyncEnabled = p.readSafely(Keys.FLUID_BEAT_SYNC_ENABLED) ?: false,
-                keepLyricsScreenAwake = p.readSafely(Keys.KEEP_LYRICS_SCREEN_AWAKE) ?: false,
+                keepLyricsScreenAwake = p.readSafely(Keys.KEEP_LYRICS_SCREEN_AWAKE) ?: true,
                 lyricsButtonsAutoHideSeconds =
                     sanitizeLyricsButtonsAutoHideSeconds(p.readSafely(Keys.LYRICS_BUTTONS_AUTO_HIDE_SECONDS)),
                 translationLanguage = p.readSafely(Keys.TRANSLATION_LANGUAGE)?.trim().orEmpty(),
@@ -1135,6 +1139,10 @@ class SettingsPreferences @Inject constructor(
 
     suspend fun setWordByWordLyrics(enabled: Boolean) {
         dataStore.edit { it[Keys.WORD_BY_WORD_LYRICS] = enabled }
+    }
+
+    suspend fun setContributeLyrics(enabled: Boolean) {
+        dataStore.edit { it[Keys.CONTRIBUTE_LYRICS] = enabled }
     }
 
     suspend fun setLyricsProvider(provider: LyricsProvider) {

@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -56,6 +55,7 @@ import androidx.compose.ui.unit.toIntSize
 import androidx.compose.ui.unit.toSize
 import androidx.core.splashscreen.SplashScreenViewProvider
 import com.lastwave.app.R
+import com.lastwave.app.data.local.AppIcon
 import kotlinx.coroutines.delay
 
 @Stable
@@ -123,6 +123,7 @@ private fun flightFraction(progress: Float) =
 @Composable
 internal fun LaunchBrandHost(
     splash: SplashScreenViewProvider?,
+    appIcon: AppIcon,
     hasHeader: Boolean,
     content: @Composable () -> Unit,
 ) {
@@ -131,10 +132,10 @@ internal fun LaunchBrandHost(
     val progress = remember { Animatable(0f) }
     val background = MaterialTheme.colorScheme.background
     val splashBackground = colorResource(R.color.splash_background)
-    val iconBackground = colorResource(R.color.ic_launcher_background)
-    val iconForeground = colorResource(R.color.splash_logo_foreground)
+    val iconBackground = colorResource(appIcon.backgroundRes)
+    val iconForeground = colorResource(appIcon.foregroundRes)
     val headerForeground = MaterialTheme.colorScheme.onSurface
-    val glyph = painterResource(R.drawable.ic_launcher_logo)
+    val glyph = painterResource(appIcon.logoRes)
     val glyphLayer = rememberGraphicsLayer()
     val home by rememberUpdatedState(hasHeader)
     var landOnHeader by remember { mutableStateOf(false) }
@@ -227,12 +228,10 @@ internal fun LaunchBrandHost(
                                 }
                                 alpha = 1f - morphFraction(progress.value)
                             }.drawBehind {
-                                // Same 23..85 square and 20-unit corners as the splash vector.
-                                drawRoundRect(
+                                // Match the circle in the system splash during the handoff.
+                                drawCircle(
                                     iconBackground,
-                                    topLeft = Offset(size.width * 23f / 108f, size.height * 23f / 108f),
-                                    size = Size(size.width * 62f / 108f, size.height * 62f / 108f),
-                                    cornerRadius = CornerRadius(size.width * 20f / 108f, size.height * 20f / 108f),
+                                    radius = size.minDimension * 31f / 108f,
                                 )
                             },
                         )
