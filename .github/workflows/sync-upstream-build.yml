@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - .github/workflows/sync-upstream-build.yml
+      - app/src/main/java/com/lastwave/app/ui/shell/MainShell.kt
+      - app/build.gradle.kts
   workflow_dispatch:
 
 permissions:
