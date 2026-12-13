@@ -218,6 +218,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -268,6 +270,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import androidx.media3.common.Player
 import com.lastwave.app.data.generate.GeneratedTrack
+import com.lastwave.app.data.generate.sameSongAs
 import com.lastwave.app.data.lyrics.LyricsRepository
 import com.lastwave.app.data.lyrics.LyricsResult
 import com.lastwave.app.data.lyrics.LyricsSyncType
@@ -404,8 +407,6 @@ class PlayerViewModel @Inject constructor(
     private val _toastMessage = MutableSharedFlow<String>()
     val toastMessage = _toastMessage.asSharedFlow()
 
-    val snackbarEvent = player.zeroVolumePlaybackObserver.snackbarEvent
-
     private val _liveLyricsOffsetMs = MutableStateFlow<Long?>(null)
     val liveLyricsOffsetMs: StateFlow<Long> = combine(
         _liveLyricsOffsetMs,
@@ -477,7 +478,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     init {
-        player.restoreSessionIfNeeded()
+        player.restoreSessionAsyncIfNeeded()
         viewModelScope.launch {
             playlistRepository.changes.collect {
                 if (customPlaylistsLoaded) refreshCustomPlaylists()
@@ -699,10 +700,12 @@ class PlayerViewModel @Inject constructor(
                 val wordByWord = settingsPreferences.settings.first().wordByWordLyrics
 
                 val result = try {
-                    val resolvedLocalUrl = com.lastwave.app.data.generate.LocalAudioFormats
-                        .importedPathOrNull(track.playbackUrl)
-                    val resolvedLrc = resolvedLocalUrl?.let { localMusicLibrary.lrcUriFor(it) }
-                        ?: resolvedLocalUrl?.let(com.lastwave.app.data.generate.LocalAudioFormats::lrcPathFor)
+                    val resolvedLrc = withContext(Dispatchers.IO) {
+                        val resolvedLocalUrl = com.lastwave.app.data.generate.LocalAudioFormats
+                            .importedPathOrNull(track.playbackUrl)
+                        resolvedLocalUrl?.let { localMusicLibrary.lrcUriFor(it) }
+                            ?: resolvedLocalUrl?.let(com.lastwave.app.data.generate.LocalAudioFormats::lrcPathFor)
+                    }
                     lyricsRepository.getLyrics(
                         title = track.title,
                         artist = track.artist,
@@ -716,10 +719,8 @@ class PlayerViewModel @Inject constructor(
                         overrideProvider = overrideProvider,
                         excludedProviders = excludedProviders,
                         onPartialResult = { partial ->
-                            withContext(Dispatchers.Main.immediate) {
-                                coroutineContext.ensureActive()
-                                publishLyrics(partial, wanted = track)
-                            }
+                            coroutineContext.ensureActive()
+                            publishLyrics(partial, wanted = track)
                         },
                     )
                 } catch (error: CancellationException) {
@@ -769,81 +770,84 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    private fun publishLyrics(result: LyricsResult, wanted: PlayableTrack? = null) {
+    private fun isWantedLyricsTrack(wanted: PlayableTrack?): Boolean {
+        if (wanted == null) return true
+        val current = player.state.value.current ?: return false
+        return if (!wanted.videoId.isNullOrBlank() || !current.videoId.isNullOrBlank()) {
+            !wanted.videoId.isNullOrBlank() && wanted.videoId == current.videoId
+        } else {
+            val wantedLocal = com.lastwave.app.data.generate.LocalAudioFormats.importedPathOrNull(wanted.playbackUrl)
+            val currentLocal = com.lastwave.app.data.generate.LocalAudioFormats.importedPathOrNull(current.playbackUrl)
+            current.title.equals(wanted.title, ignoreCase = true) &&
+                current.artist.equals(wanted.artist, ignoreCase = true) &&
+                (wantedLocal == null || currentLocal == null || wantedLocal == currentLocal)
+        }
+    }
+
+    private suspend fun publishLyrics(result: LyricsResult, wanted: PlayableTrack? = null) {
         // A superseded fetch (user skipped while it was in flight) must
         // never paint the previous song's lyrics over the new one. The job
         // cancel covers most of it; this covers the already-posted tail.
-        if (wanted != null) {
-            val current = player.state.value.current
-            val same = if (!wanted.videoId.isNullOrBlank() || !current?.videoId.isNullOrBlank()) {
-                !wanted.videoId.isNullOrBlank() && wanted.videoId == current?.videoId
-            } else {
-                val wantedLocal = com.lastwave.app.data.generate.LocalAudioFormats.importedPathOrNull(wanted.playbackUrl)
-                val currentLocal = com.lastwave.app.data.generate.LocalAudioFormats.importedPathOrNull(current?.playbackUrl)
-                current != null &&
-                    current.title.equals(wanted.title, ignoreCase = true) &&
-                    current.artist.equals(wanted.artist, ignoreCase = true) &&
-                    (wantedLocal == null || currentLocal == null || wantedLocal == currentLocal)
-            }
-            if (!same) return
+        val resolvedTrack = withContext(Dispatchers.Main.immediate) {
+            if (!isWantedLyricsTrack(wanted)) return@withContext null
+            wanted ?: player.state.value.current
         }
+        if (wanted != null && resolvedTrack == null) return
+
         when (result) {
             is LyricsResult.Success -> {
-                val prov = com.lastwave.app.data.lyrics.providerForSource(result.source)
-                if (prov != null) {
-                    val status = when {
-                        result.isWordSynced -> LyricsSyncType.WORD_SYNC
-                        result.isSynced && result.lines.isNotEmpty() -> LyricsSyncType.LINE_SYNC
-                        !result.plainLyrics.isNullOrBlank() || result.lines.isNotEmpty() -> LyricsSyncType.NO_SYNC
-                        else -> LyricsSyncType.NO_LYRICS
+                val (uiState, preparedLines) = withContext(Dispatchers.Default) {
+                    val lines = if (result.isSynced && result.lines.isNotEmpty() && !result.isInstrumental) {
+                        com.lastwave.app.ui.player.normalizeWordSpacing(
+                            com.lastwave.app.data.lyrics.LyricsRepository.normalizeLyricTiming(
+                                com.lastwave.app.data.lyrics.LyricsSanitizer.sanitize(result.lines),
+                            ),
+                        )
+                    } else result.lines.filterNot {
+                        com.lastwave.app.data.lyrics.LyricsSanitizer.shouldSuppress(it.text)
                     }
-                    _lyricsProviderStatuses.update { it + (prov to status) }
-                }
-                // Single funnel for everything the views draw, mirroring the
-                // reference lyrics clients: one provider
-                // timestamp stays one drawn row. The timeline is de-overlapped
-                // once so word fill, line focus and auto-scroll all read the
-                // same edge-to-edge clock, then provider fragments are merged
-                // into whitespace-true words so spacing and punctuation render
-                // as authored. Rows are never merged or re-timed here â€” that
-                // grouping is what broke line-by-line sync (two sung lines
-                // shown as one, focus arriving late). Word-sync rows render
-                // word-by-word; rows without syllables fall back to
-                // line-by-line focus on the same clock.
-                // Credit / provider / metadata rows are dropped and speaker
-                // labels become duet roles before anything is drawn; only
-                // whole rows or leading labels go, timing is never touched.
-                val lines = if (result.isSynced && result.lines.isNotEmpty() && !result.isInstrumental) {
-                    com.lastwave.app.ui.player.normalizeWordSpacing(
-                        com.lastwave.app.data.lyrics.LyricsRepository.normalizeLyricTiming(
-                            com.lastwave.app.data.lyrics.LyricsSanitizer.sanitize(result.lines),
-                        ),
+                    val plain = com.lastwave.app.data.lyrics.LyricsSanitizer.sanitizePlain(result.plainLyrics)
+                    val state = LyricsUiState.Success(
+                        lines = lines,
+                        isSynced = result.isSynced,
+                        isWordSynced = result.isWordSynced || lines.any { it.hasSyllables },
+                        plainLyrics = plain,
+                        isInstrumental = result.isInstrumental,
+                        source = result.source,
+                        trackKey = resolvedTrack?.let(::lyricsTrackKey),
                     )
-                } else result.lines.filterNot {
-                    com.lastwave.app.data.lyrics.LyricsSanitizer.shouldSuppress(it.text)
+                    state to lines
                 }
-                val resolvedTrack = wanted ?: player.state.value.current
-                if (result.isSynced && !result.isInstrumental) {
-                    // The OriginOS music card shows the same lyrics as this screen.
-                    resolvedTrack?.let {
-                        com.lastwave.app.playback.OriginOsMusicCard.publishPlayerLyrics(it, lines)
+                withContext(Dispatchers.Main.immediate) {
+                    if (!isWantedLyricsTrack(wanted)) return@withContext
+                    val prov = com.lastwave.app.data.lyrics.providerForSource(result.source)
+                    if (prov != null) {
+                        val status = when {
+                            result.isWordSynced -> LyricsSyncType.WORD_SYNC
+                            result.isSynced && result.lines.isNotEmpty() -> LyricsSyncType.LINE_SYNC
+                            !result.plainLyrics.isNullOrBlank() || result.lines.isNotEmpty() -> LyricsSyncType.NO_SYNC
+                            else -> LyricsSyncType.NO_LYRICS
+                        }
+                        _lyricsProviderStatuses.update { it + (prov to status) }
                     }
+                    if (result.isSynced && !result.isInstrumental) {
+                        // The OriginOS music card shows the same lyrics as this screen.
+                        resolvedTrack?.let {
+                            com.lastwave.app.playback.OriginOsMusicCard.publishPlayerLyrics(it, preparedLines)
+                        }
+                    }
+                    _lyricsState.value = uiState
                 }
-                _lyricsState.value = LyricsUiState.Success(
-                    lines = lines,
-                    isSynced = result.isSynced,
-                    isWordSynced = result.isWordSynced || lines.any { it.hasSyllables },
-                    plainLyrics = com.lastwave.app.data.lyrics.LyricsSanitizer.sanitizePlain(result.plainLyrics),
-                    isInstrumental = result.isInstrumental,
-                    source = result.source,
-                    trackKey = resolvedTrack?.let(::lyricsTrackKey),
-                )
             }
             is LyricsResult.Empty -> {
-                _lyricsState.value = LyricsUiState.Empty
+                withContext(Dispatchers.Main.immediate) {
+                    if (isWantedLyricsTrack(wanted)) _lyricsState.value = LyricsUiState.Empty
+                }
             }
             is LyricsResult.Error -> {
-                _lyricsState.value = LyricsUiState.Error(result.message)
+                withContext(Dispatchers.Main.immediate) {
+                    if (isWantedLyricsTrack(wanted)) _lyricsState.value = LyricsUiState.Error(result.message)
+                }
             }
         }
     }
@@ -859,35 +863,38 @@ class PlayerViewModel @Inject constructor(
         track: PlayableTrack,
     ) {
         if (playlistIds.isEmpty()) return
+        val move = takeQuickMove(track)
         viewModelScope.launch {
             try {
                 val generatedTrack = track.toGeneratedTrack()
                 var remoteChanged = false
-                var anyAdded = false
+                val addedIds = mutableListOf<Long>()
                 playlistIds.forEach { playlistId ->
                     val allowDuplicate = playlistId in duplicatePlaylistIds
                     try {
                         if (playlistId < 0L) {
                             val added = ytMusicLibraryManager.addTrack(playlistId, generatedTrack, allowDuplicate)
                             remoteChanged = remoteChanged || added
-                            anyAdded = anyAdded || added
+                            if (added) addedIds += playlistId
                         } else {
-                            val res = playlistRepository.addTrack(
+                            val added = playlistRepository.addTrack(
                                 id = playlistId,
                                 track = generatedTrack,
                                 allowDuplicate = allowDuplicate,
                             )
-                            anyAdded = res != null || anyAdded
+                            if (added) addedIds += playlistId
                         }
                     } catch (e: Exception) {
                         android.util.Log.w("PlayerViewModel", "Failed adding track to playlist $playlistId", e)
                     }
                 }
-                if (remoteChanged) {
+                addedIds.forEach { settingsPreferences.recordPlaylistAdd(it) }
+                move?.let { finishQuickMove(it, addedIds.firstOrNull { id -> id != it.playlistId }) }
+                if (remoteChanged || (move?.added == true && move.playlistId < 0L)) {
                     ytMusicLibraryManager.refresh()
                     refreshCustomPlaylists()
                 }
-                _toastMessage.emit(if (anyAdded) "Added to playlist" else "Couldn't add to playlist")
+                _toastMessage.emit(if (addedIds.isNotEmpty()) "Added to playlist" else "Couldn't add to playlist")
             } catch (e: Exception) {
                 android.util.Log.e("PlayerViewModel", "Error adding track to playlists", e)
                 _toastMessage.emit("Couldn't add to playlist")
@@ -919,13 +926,89 @@ class PlayerViewModel @Inject constructor(
 
     fun createPlaylistAndAdd(title: String, track: PlayableTrack) {
         if (title.isBlank()) return
+        val move = takeQuickMove(track)
         viewModelScope.launch {
             runCatching {
                 val playlist = playlistRepository.createCustom(title)
-                playlistRepository.addTrack(playlist.id, track.toGeneratedTrack())
+                if (playlistRepository.addTrack(playlist.id, track.toGeneratedTrack())) {
+                    settingsPreferences.recordPlaylistAdd(playlist.id)
+                }
+                move?.let { finishQuickMove(it, playlist.id) }
                 _toastMessage.emit("Added to playlist")
             }
         }
+    }
+
+    /** One queue swipe: where the song went, and whether it was new there. */
+    data class QuickAdd(val track: PlayableTrack, val playlistId: Long, val title: String, val added: Boolean)
+
+    /** Armed by "Change": the next pick for this song moves it there and makes that the quick playlist. */
+    private var pendingQuickMove: QuickAdd? = null
+
+    /**
+     * Adds [track] to the quick playlist without duplicating it. Resolves to null when
+     * there is no quick playlist yet, it was deleted, or the add failed: the caller
+     * opens the picker. Runs in [viewModelScope] so leaving the queue can't cut the
+     * write off between the insert and its saved count.
+     */
+    fun quickAddToPlaylist(track: PlayableTrack): Deferred<QuickAdd?> = viewModelScope.async {
+        try {
+            // Device files without a videoId only go into offline playlists: let the picker handle them.
+            if (track.videoId.isNullOrBlank() && track.isLocalTrack()) return@async null
+            val id = settingsPreferences.quickPlaylistId() ?: return@async null
+            refreshCustomPlaylists()
+            val playlist = _customPlaylists.value.firstOrNull { it.id == id } ?: return@async null
+            if (findDuplicatePlaylistIds(setOf(id), track).isNotEmpty()) {
+                return@async QuickAdd(track, id, playlist.title, added = false)
+            }
+            val generated = track.toGeneratedTrack()
+            val added = if (id < 0L) ytMusicLibraryManager.addTrack(id, generated) else playlistRepository.addTrack(id, generated)
+            if (!added) {
+                // The repository's videoId check can catch a copy the name check above missed.
+                return@async if (id >= 0L && playlistRepository.getById(id)?.tracks?.any { it.sameSongAs(generated) } == true) {
+                    QuickAdd(track, id, playlist.title, added = false)
+                } else null
+            }
+            settingsPreferences.recordPlaylistAdd(id)
+            QuickAdd(track, id, playlist.title, added = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("PlayerViewModel", "Quick add to playlist failed", e)
+            null
+        }
+    }
+
+    fun beginQuickPlaylistChange(from: QuickAdd) {
+        pendingQuickMove = from
+    }
+
+    fun cancelQuickPlaylistChange() {
+        pendingQuickMove = null
+    }
+
+    private fun takeQuickMove(track: PlayableTrack): QuickAdd? =
+        pendingQuickMove?.takeIf { it.track == track }.also { pendingQuickMove = null }
+
+    /** Picking the old playlist again leaves everything as it was. */
+    private suspend fun finishQuickMove(move: QuickAdd, targetId: Long?) {
+        if (targetId == null || targetId == move.playlistId) return
+        settingsPreferences.setQuickPlaylistId(targetId)
+        // Only undo our own add: a song that was already there before the swipe stays.
+        if (!move.added) return
+        val generated = move.track.toGeneratedTrack()
+        val removed = runCatching {
+            val remote = move.playlistId < 0L
+            val before = (if (remote) ytMusicLibraryManager.loadDetail(move.playlistId) else playlistRepository.getById(move.playlistId))
+                ?.tracks.orEmpty()
+            val index = before.indexOfFirst { it.sameSongAs(generated) }
+            if (index < 0) return@runCatching true // already gone
+            // Both return the unchanged playlist when the removal fails, so compare sizes.
+            val after = if (remote) ytMusicLibraryManager.removeTrack(move.playlistId, index) else playlistRepository.removeTrack(move.playlistId, index)
+            after != null && after.tracks.size < before.size
+        }.onFailure { android.util.Log.w("PlayerViewModel", "Couldn't remove moved song from ${move.playlistId}", it) }
+            .getOrDefault(false)
+        if (!removed) _toastMessage.emit("Couldn't remove it from ${move.title}")
     }
 
     fun addToOfflinePlaylists(playlistIds: Set<String>, track: PlayableTrack) {

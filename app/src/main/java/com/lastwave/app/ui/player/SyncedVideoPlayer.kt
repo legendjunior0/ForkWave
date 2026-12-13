@@ -441,6 +441,14 @@ fun SyncedCoverVideoPlayer(
     val videoPlayer = viewModel.player
 
     var fullBleedTexture by remember { mutableStateOf<TextureView?>(null) }
+    val motionSource = LocalCanvasMotionSource.current
+    DisposableEffect(motionSource, fullBleedTexture, isRendered, fullBleed) {
+        val surface = fullBleedTexture?.takeIf { fullBleed && isRendered }
+        if (surface != null) motionSource?.surface = surface
+        onDispose {
+            if (motionSource != null && motionSource.surface === surface) motionSource.surface = null
+        }
+    }
     val letterboxBar = rememberLetterboxBar(fullBleedTexture, activeStream)
     var videoAspectRatio by remember(activeStream) {
         val initial = videoAspectRatio(videoPlayer.videoSize)
@@ -685,7 +693,10 @@ fun SyncedCoverVideoPlayer(
                                 }
                             },
                             update = videoPlayer::setVideoTextureView,
-                            onRelease = { tv -> videoPlayer.clearVideoTextureView(tv) },
+                            onRelease = { tv ->
+                                videoPlayer.clearVideoTextureView(tv)
+                                if (fullBleedTexture === tv) fullBleedTexture = null
+                            },
                         )
                     }
                     Box(
@@ -779,17 +790,14 @@ fun SyncedCoverVideoPlayer(
             }
         }
 
-        // Top controls bar with sleek glass styling
+        // The portrait canvas uses the main player controls.
         AnimatedVisibility(
-            visible = controlsVisible,
+            visible = controlsVisible && !fullBleed,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .then(if (fullBleed) Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(top = 64.dp) else Modifier),
+                .fillMaxWidth(),
         ) {
             Row(
                 modifier = Modifier
@@ -923,16 +931,13 @@ fun SyncedCoverVideoPlayer(
         }
 
         // Switch between the inline video and the portrait artwork background.
-        if (onEnterPortraitFullscreen != null) {
+        if (onEnterPortraitFullscreen != null && !fullBleed) {
             AnimatedVisibility(
                 visible = controlsVisible,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
-                    .align(if (fullBleed) Alignment.TopEnd else Alignment.BottomEnd)
-                    .then(if (fullBleed) Modifier
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .padding(top = 116.dp) else Modifier)
+                    .align(Alignment.BottomEnd)
                     .padding(10.dp),
             ) {
                 Surface(
@@ -954,7 +959,7 @@ fun SyncedCoverVideoPlayer(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = if (fullBleed) "16:9" else "9:16",
+                            text = "9:16",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,

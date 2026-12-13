@@ -61,7 +61,6 @@ class GenresRepository @Inject constructor(
     private val sessionPreferences: SessionPreferences,
     private val generateRepository: GenerateRepository,
     private val tasteProfileProvider: TasteProfileProvider,
-    private val viewingProfileState: com.lastwave.app.data.repository.ViewingProfileState,
     private val extraScrobblerPreferences: ExtraScrobblerPreferences,
     private val listenBrainzClient: ListenBrainzClient,
     private val extraStatsRepository: com.lastwave.app.data.scrobbler.ExtraStatsRepository,
@@ -74,6 +73,24 @@ class GenresRepository @Inject constructor(
     private val inFlightMutex = Mutex()
     private val artistTagsCache = ConcurrentHashMap<String, List<String>>()
     private val detailTracksCache = ConcurrentHashMap<String, Pair<List<GeneratedTrack>, Long>>()
+    
+    /**
+     * Returns the signed-in listener's own cached genre rankings for [period] if fresh within the
+     * 5-minute TTL. Keyed to their account, never whichever friend's profile was viewed last.
+     */
+    suspend fun peekCachedGenreStats(period: String): List<GenreStat>? {
+        val key = statsKey(period, sessionPreferences.awaitLoadedSession().username)
+        return statsCache[key]?.takeIf { System.currentTimeMillis() - it.second < 300_000L && it.first.isNotEmpty() }?.first
+    }
+
+    private suspend fun statsKey(period: String, user: String): String {
+        val session = sessionPreferences.awaitLoadedSession()
+        val account = extraScrobblerPreferences.current(ExtraService.LISTENBRAINZ)
+        return "$period|$user|${session.apiKey.hashCode()}|${account.user}|${account.server}|${account.credential.hashCode()}|${com.lastwave.app.data.scrobbler.ExtraScrobbleStamp.version.get()}"
+    }
+
+    /** Returns an immutable snapshot of artist -> tags already cached by Statistics genre lookups. */
+    fun snapshotArtistTagsCache(): Map<String, List<String>> = artistTagsCache.toMap()
 
     private fun cacheArtistTags(artist: String, tags: List<String>): List<String> {
         val normalized = tags.map { it.trim().lowercase() }.filter(String::isNotBlank).distinct()
@@ -81,13 +98,8 @@ class GenresRepository @Inject constructor(
         return normalized
     }
 
-    /** Whichever profile is currently being viewed on Home (a friend's, via
-     *  the friend-switcher, or your own by default) — same ViewingProfileState
-     *  GenerateRepository already reads, so tapping the stats card's arrow
-     *  into Genres while viewing a friend shows THEIR genre breakdown, not
-     *  always your own regardless of whose profile you're actually on. */
-    private suspend fun username(): String =
-        viewingProfileState.viewingUsername.value ?: sessionPreferences.awaitLoadedSession().username
+    /** The signed-in Last.fm username. */
+    private suspend fun username(): String = sessionPreferences.awaitLoadedSession().username
 
     private suspend fun call(params: Map<String, String>): JsonObject = generateRepository.call(params)
 
@@ -161,9 +173,7 @@ class GenresRepository @Inject constructor(
     /** Periods use dated listening (Last.fm, ListenBrainz, or on-device history);
      *  missing period history stays empty. Overall retains personal tags and fallbacks. */
     suspend fun fetchGenreStats(period: String): List<GenreStat> = withContext(Dispatchers.Default) {
-        val session = sessionPreferences.awaitLoadedSession()
-        val account = extraScrobblerPreferences.current(ExtraService.LISTENBRAINZ)
-        val key = "$period|${username()}|${session.apiKey.hashCode()}|${account.user}|${account.server}|${account.credential.hashCode()}|${com.lastwave.app.data.scrobbler.ExtraScrobbleStamp.version.get()}"
+        val key = statsKey(period, username())
         val now = System.currentTimeMillis()
         statsCache[key]?.takeIf { now - it.second < 300_000L }?.let { return@withContext it.first }
         var created = false
@@ -399,32 +409,15 @@ class GenresRepository @Inject constructor(
             if (sorted.isNotEmpty() || !overall) {
                 normalizeStats(sorted)
             } else {
-                fetchChartTags().ifEmpty {
-                    runCatching { tasteProfileProvider.get().topTags }
-                        .getOrDefault(emptySet())
-                        .mapIndexed { idx, tag -> tag to (18L - idx).coerceAtLeast(1L) }
-                        .let(::normalizeStats)
-                }
+                runCatching { tasteProfileProvider.get().topTags }
+                    .getOrDefault(emptySet())
+                    .mapIndexed { idx, tag -> tag to (18L - idx).coerceAtLeast(1L) }
+                    .let(::normalizeStats)
             }
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             Log.d(TAG, "genre derivation failed for $period", e)
-            if (overall) fetchChartTags() else throw e
-        }
-    }
-
-    private suspend fun fetchChartTags(): List<GenreStat> {
-        return try {
-            val d = call(mapOf("method" to "chart.gettoptags", "limit" to "18"))
-            val tags = GenerateJson.asObjectList(d["tags"]?.jsonObject?.get("tag"))
-                .mapNotNull { obj ->
-                    val name = (obj["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@mapNotNull null
-                    val count = (obj["count"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: 100L
-                    name to count
-                }
-            normalizeStats(tags)
-        } catch (_: Exception) {
-            emptyList()
+            if (overall) emptyList() else throw e
         }
     }
 

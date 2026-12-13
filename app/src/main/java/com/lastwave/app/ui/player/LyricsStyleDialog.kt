@@ -1,7 +1,5 @@
 package com.lastwave.app.ui.player
 
-import com.lastwave.app.R
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,14 +20,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.lastwave.app.R
 
 /**
- * Modal dialog for selecting a [LyricsStyle].
- * Tapping any row immediately persists the selection with a tick mark and closes without an Apply button.
+ * Small modal popup for selecting a [LyricsStyle].
+ * Tapping any row immediately applies the selection without triggering a second blurred sheet.
  */
 @Composable
 fun LyricsStyleDialog(
@@ -82,9 +82,7 @@ fun LyricsStyleDialog(
                 LyricsStyle.entries.forEach { style ->
                     val selected = style == currentStyle
                     Surface(
-                        onClick = {
-                            onSelectStyle(style)
-                        },
+                        onClick = { onSelectStyle(style) },
                         shape = RoundedCornerShape(16.dp),
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                         else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.35f),

@@ -66,10 +66,15 @@ import androidx.compose.material.icons.rounded.QueuePlayNext
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
+import com.lastwave.app.ui.common.ExpressiveModalSheet
+import com.lastwave.app.ui.common.ExpressiveSegmentedGroup
+import com.lastwave.app.ui.common.ExpressiveSegmentedOptionRow
+import com.lastwave.app.ui.common.groupPositionFor
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -489,6 +494,7 @@ fun TrackContextMenuSheet(
     exploreGenreViewModel: ExploreGenreMenuViewModel = hiltViewModel(),
     downloadViewModel: DownloadMenuViewModel = hiltViewModel(),
     artistAlbumViewModel: ArtistAlbumMenuViewModel = hiltViewModel(),
+    trackLinkViewModel: TrackLinkViewModel = hiltViewModel(),
     exclusionViewModel: RecommendationExclusionMenuViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -639,32 +645,43 @@ fun TrackContextMenuSheet(
             )
         }
 
-        androidx.compose.ui.window.Dialog(onDismissRequest = { showTimerDialog = false }) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.menu_sleep_timer), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        androidx.compose.material3.IconButton(
-                            onClick = { showCustomDialog = true },
-                            modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                        ) {
-                            Icon(Icons.Rounded.Add, stringResource(R.string.menu_custom_timer))
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    listOf(0, 15, 30, 60).forEach { minutes ->
-                        TextButton(
-                            onClick = {
-                                musicPlayer.setSleepTimerMinutes(minutes)
-                                onDismiss()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(if (minutes == 0) stringResource(R.string.menu_timer_off) else stringResource(R.string.menu_timer_minutes, minutes)) }
-                    }
+        val timerOptions = listOf(0, 15, 30, 60)
+        ExpressiveModalSheet(
+            title = stringResource(R.string.menu_sleep_timer),
+            icon = Icons.Rounded.Timer,
+            onDismiss = { showTimerDialog = false },
+            headerTrailing = {
+                IconButton(
+                    onClick = { showCustomDialog = true },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                ) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.menu_custom_timer),
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            },
+        ) {
+            ExpressiveSegmentedGroup {
+                timerOptions.forEachIndexed { index, minutes ->
+                    ExpressiveSegmentedOptionRow(
+                        selected = false,
+                        position = groupPositionFor(index, timerOptions.size),
+                        title = if (minutes == 0) {
+                            stringResource(R.string.menu_timer_off)
+                        } else {
+                            stringResource(R.string.menu_timer_minutes, minutes)
+                        },
+                        showSelectionIndicator = false,
+                        onClick = {
+                            musicPlayer.setSleepTimerMinutes(minutes)
+                            showTimerDialog = false
+                            onDismiss()
+                        },
+                    )
                 }
             }
         }
@@ -720,6 +737,7 @@ fun TrackContextMenuSheet(
                 downloadViewModel = downloadViewModel,
                 startMixViewModel = startMixViewModel,
                 artistAlbumViewModel = artistAlbumViewModel,
+                trackLinkViewModel = trackLinkViewModel,
                 exclusionViewModel = exclusionViewModel,
                 openDetails = { showDetailsSheet = true },
                 openJam = { showJamSheet = true },
@@ -750,6 +768,7 @@ fun TrackContextMenuSheet(
                 downloadViewModel = downloadViewModel,
                 startMixViewModel = startMixViewModel,
                 artistAlbumViewModel = artistAlbumViewModel,
+                trackLinkViewModel = trackLinkViewModel,
                 exclusionViewModel = exclusionViewModel,
                 openDetails = { showDetailsSheet = true },
                 openJam = { showJamSheet = true },
@@ -785,6 +804,7 @@ private fun ColumnScope.RedesignedTrackMenuContent(
     downloadViewModel: DownloadMenuViewModel,
     startMixViewModel: StartMixMenuViewModel,
     artistAlbumViewModel: ArtistAlbumMenuViewModel,
+    trackLinkViewModel: TrackLinkViewModel,
     exclusionViewModel: RecommendationExclusionMenuViewModel,
     openDetails: () -> Unit,
     openJam: () -> Unit,
@@ -966,6 +986,21 @@ private fun ColumnScope.RedesignedTrackMenuContent(
                             }
                         }
                     }
+                    add {
+                        MenuActionRow(
+                            icon = Icons.Rounded.Share,
+                            label = stringResource(R.string.common_share),
+                            enabled = !dismissing,
+                        ) {
+                            trackLinkViewModel.shareYouTubeLink(
+                                title = t.name,
+                                artist = t.artist,
+                                existingVideoId = playable.videoId,
+                                url = t.url ?: playable.playbackUrl,
+                            )
+                            dismissMenu()
+                        }
+                    }
                 }
                 MenuActionGrid(actions)
                 MenuActionGrid(maxColumns = 1, actions = buildList<@Composable () -> Unit> {
@@ -1066,6 +1101,7 @@ private fun ColumnScope.ClassicTrackMenuContent(
     downloadViewModel: DownloadMenuViewModel,
     startMixViewModel: StartMixMenuViewModel,
     artistAlbumViewModel: ArtistAlbumMenuViewModel,
+    trackLinkViewModel: TrackLinkViewModel,
     exclusionViewModel: RecommendationExclusionMenuViewModel,
     openDetails: () -> Unit,
     openJam: () -> Unit,
@@ -1130,6 +1166,22 @@ private fun ColumnScope.ClassicTrackMenuContent(
                         ) {
                             openSyncedVideo()
                         }
+                    }
+                }
+                add { pos ->
+                    ClassicMenuActionRow(
+                        icon = Icons.Rounded.Share,
+                        label = stringResource(R.string.common_share),
+                        position = pos,
+                        enabled = !dismissing,
+                    ) {
+                        trackLinkViewModel.shareYouTubeLink(
+                            title = t.name,
+                            artist = t.artist,
+                            existingVideoId = playable.videoId,
+                            url = t.url ?: playable.playbackUrl,
+                        )
+                        dismissMenu()
                     }
                 }
                 if (isLocalFile) {

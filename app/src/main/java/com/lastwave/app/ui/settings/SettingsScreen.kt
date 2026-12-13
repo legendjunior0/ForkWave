@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Vibration
 import com.lastwave.app.data.local.CELLULAR_QUALITY_AUTO
+import com.lastwave.app.data.local.DOWNLOAD_QUALITY_MATCH_PLAYING
 import com.lastwave.app.data.local.DOWNLOAD_QUALITY_SELECT_AT_DOWNLOAD_TIME
 import com.lastwave.app.data.local.musicHapticsConfig
 import com.lastwave.app.playback.haptics.MusicHapticsConfig
@@ -29,6 +30,7 @@ import com.lastwave.app.playback.haptics.MusicHapticsMode
 import com.lastwave.app.ui.player.QualityGlyphs
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -107,6 +109,7 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import com.lastwave.app.util.BatteryOptimizationHelper
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudSync
@@ -136,6 +139,47 @@ import com.lastwave.app.ui.player.LyricsOffsetDialog
 import com.lastwave.app.ui.player.LyricsSizeDialog
 import androidx.compose.material.icons.rounded.FormatSize
 import kotlin.math.roundToInt
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.SpeakerPhone
+import androidx.compose.material.icons.filled.FormatBold
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.QueuePlayNext
+import androidx.compose.material.icons.filled.StayCurrentPortrait
+import androidx.compose.material.icons.filled.Downloading
+import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material.icons.filled.SurroundSound
+import androidx.compose.material.icons.filled.LinearScale
+import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.VerticalAlignBottom
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.SmartDisplay
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.SwitchAccount
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Logout
@@ -185,6 +229,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.widthIn
@@ -205,7 +251,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -220,7 +265,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.lastwave.app.ui.common.ExpressiveModalSheet
+import com.lastwave.app.ui.common.ExpressiveSegmentedGroup
+import com.lastwave.app.ui.common.ExpressiveSegmentedOptionRow
 import com.lastwave.app.ui.common.GlassHeaderLayout
+import com.lastwave.app.ui.common.groupPositionFor
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -443,6 +492,7 @@ fun SettingsScreen(
     onOpenSpotifyLogin: () -> Unit = {},
     onOpenSpotifyTokenImport: () -> Unit = {},
     onOpenJam: () -> Unit = {},
+    onOpenCompanion: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     jamViewModel: LastWaveJamViewModel = hiltViewModel(),
 ) {
@@ -470,8 +520,9 @@ fun SettingsScreen(
     val ytChannels by viewModel.ytChannels.collectAsStateWithLifecycle()
     val ytChannelsLoading by viewModel.ytChannelsLoading.collectAsStateWithLifecycle()
     val spotifyConnected by viewModel.spotifyConnected.collectAsStateWithLifecycle()
-    val usbExclusiveEnabled by viewModel.usbExclusiveEnabled.collectAsStateWithLifecycle()
-    val showUsbBuffer = usbExclusiveEnabled &&
+    val bitPerfectDriver by viewModel.bitPerfectDriver.collectAsStateWithLifecycle()
+    val showUsbBuffer = misc.isBitPerfectEnabled &&
+        bitPerfectDriver == com.lastwave.app.playback.usb.UsbBitPerfectDriver.USB_DEVFS &&
         android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
     val usbBufferDurationMs by viewModel.usbBufferDurationMs.collectAsStateWithLifecycle()
     val internalDirectEnabled by viewModel.internalDirectEnabled.collectAsStateWithLifecycle()
@@ -516,6 +567,7 @@ fun SettingsScreen(
     var showQualityDialog by remember { mutableStateOf(false) }
     var editingCellularQuality by remember { mutableStateOf(false) }
     var showDownloadQualityDialog by remember { mutableStateOf(false) }
+    var showAutoSaveQualityDialog by remember { mutableStateOf(false) }
     var showHiResStartDialog by remember { mutableStateOf(false) }
     var showSeekbarStyleDialog by remember { mutableStateOf(false) }
     var showNowPlayingDesignDialog by remember { mutableStateOf(false) }
@@ -529,6 +581,8 @@ fun SettingsScreen(
     var showTranslationLanguageDialog by remember { mutableStateOf(false) }
     var showLoudnessDialog by remember { mutableStateOf(false) }
     var showUsbBufferDialog by rememberSaveable(showUsbBuffer) { mutableStateOf(false) }
+    var showBitPerfectDriverDialog by remember { mutableStateOf(false) }
+    var pendingEnableBitPerfect by remember { mutableStateOf(false) }
     var showDsdOutputModeDialog by remember { mutableStateOf(false) }
     var showUsbVolumeModeDialog by remember { mutableStateOf(false) }
     var showSyncPlaylistsSheet by remember { mutableStateOf(false) }
@@ -754,8 +808,18 @@ fun SettingsScreen(
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 SectionLabel(textContext.getString(R.string.set_collaboration_and_social))
-                                SettingsGroup(rowCount = 1) { _, position ->
-                                    SettingsActionCard(
+                                SettingsGroup(rowCount = 2) { index, position ->
+                                    if (index == 1) {
+                                        SettingsActionCard(
+                                            icon = Icons.Rounded.Computer,
+                                            iconContainer = MaterialTheme.colorScheme.primaryContainer,
+                                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            title = stringResource(R.string.companion_title),
+                                            subtitle = stringResource(R.string.companion_settings_subtitle),
+                                            onClick = onOpenCompanion,
+                                            position = position,
+                                        )
+                                    } else SettingsActionCard(
                                         icon = Icons.Rounded.Group,
                                         iconContainer = MaterialTheme.colorScheme.primaryContainer,
                                         iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1145,16 +1209,75 @@ fun SettingsScreen(
                         }
                         add { position ->
                             SettingsToggleCard(
-                                icon = Icons.AutoMirrored.Rounded.VolumeOff,
+                                icon = Icons.Filled.Shuffle,
                                 iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                title = stringResource(R.string.settings_pause_on_zero_volume),
-                                subtitle = stringResource(R.string.settings_pause_on_zero_volume_desc),
-                                checked = misc.pauseOnZeroVolume,
-                                onCheckedChange = viewModel::setPauseOnZeroVolume,
+                                title = stringResource(R.string.settings_persistent_shuffle),
+                                subtitle = stringResource(R.string.settings_persistent_shuffle_desc),
+                                checked = misc.persistentShuffle,
+                                onCheckedChange = viewModel::setPersistentShuffle,
                                 position = position,
-                                isHighlighted = (highlightedSettingId == "audio.pause_on_zero_volume"),
+                                isHighlighted = (highlightedSettingId == "audio.persistent_shuffle"),
                             )
+                        }
+                        add { position ->
+                            SettingsToggleCard(
+                                icon = Icons.Filled.Downloading,
+                                iconContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                title = stringResource(R.string.settings_download_lyrics),
+                                subtitle = if (misc.downloadLyrics) {
+                                    "Save .lrc companion files & embed lyrics in downloads"
+                                } else {
+                                    "Do not fetch or save lyrics when downloading"
+                                },
+                                checked = misc.downloadLyrics,
+                                onCheckedChange = viewModel::setDownloadLyrics,
+                                position = position,
+                                isHighlighted = (highlightedSettingId == "audio.download_lyrics"),
+                            )
+                        }
+                        add { position ->
+                            SettingsToggleCard(
+                                icon = Icons.Rounded.Favorite,
+                                iconContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                title = stringResource(R.string.settings_auto_save_liked),
+                                subtitle = if (misc.autoSaveLikedOnPlay) {
+                                    stringResource(R.string.settings_auto_save_liked_on)
+                                } else {
+                                    stringResource(R.string.settings_auto_save_liked_off)
+                                },
+                                checked = misc.autoSaveLikedOnPlay,
+                                onCheckedChange = viewModel::setAutoSaveLikedOnPlay,
+                                position = position,
+                                isHighlighted = (highlightedSettingId == "audio.auto_save_liked"),
+                            )
+                        }
+                        if (misc.autoSaveLikedOnPlay) {
+                            add { position ->
+                                val autoSaveQualitySubtitle = when (misc.autoSaveLikedQuality) {
+                                    DOWNLOAD_QUALITY_MATCH_PLAYING -> stringResource(R.string.settings_auto_save_liked_quality_match)
+                                    28 -> textContext.getString(R.string.set_atmos_sub)
+                                    27 -> textContext.getString(R.string.set_hi_res_24_bit_192_khz_flac)
+                                    7 -> textContext.getString(R.string.set_hi_res_24_bit_96_khz_flac)
+                                    6 -> textContext.getString(R.string.dl_cd_quality)
+                                    5 -> textContext.getString(R.string.set_standard_320_kbps_mp3)
+                                    4 -> textContext.getString(R.string.set_data_saver_96_kbps_he_aac)
+                                    -1 -> "YouTube Music (AAC / Opus)"
+                                    else -> stringResource(R.string.settings_auto_save_liked_quality_match)
+                                }
+                                SettingsActionCard(
+                                    icon = Icons.Rounded.CloudDownload,
+                                    iconContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    title = stringResource(R.string.settings_auto_save_liked_quality),
+                                    subtitle = autoSaveQualitySubtitle,
+                                    onClick = { showAutoSaveQualityDialog = true },
+                                    position = position,
+                                    isHighlighted = (highlightedSettingId == "audio.auto_save_liked_quality"),
+                                )
+                            }
                         }
                         if (!isIgnored) {
                             add { position ->
@@ -1193,30 +1316,44 @@ fun SettingsScreen(
                                 iconContainer = MaterialTheme.colorScheme.primaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 title = stringResource(R.string.settings_bit_perfect),
-                                subtitle = if (misc.isBitPerfectEnabled) {
-                                    stringResource(R.string.settings_bit_perfect_on_detail)
-                                } else {
-                                    stringResource(R.string.settings_bit_perfect_off_detail)
+                                subtitle = when {
+                                    !misc.isBitPerfectEnabled ->
+                                        stringResource(R.string.settings_bit_perfect_off_detail)
+                                    bitPerfectDriver == com.lastwave.app.playback.usb.UsbBitPerfectDriver.USB_DEVFS ->
+                                        stringResource(R.string.settings_bit_perfect_on_usb_exclusive)
+                                    else ->
+                                        stringResource(R.string.settings_bit_perfect_on_detail)
                                 },
                                 checked = misc.isBitPerfectEnabled,
-                                onCheckedChange = viewModel::setBitPerfectEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                        pendingEnableBitPerfect = true
+                                        showBitPerfectDriverDialog = true
+                                    } else {
+                                        viewModel.setBitPerfectEnabled(enabled)
+                                    }
+                                },
                                 position = position,
                                 isHighlighted = (highlightedSettingId == "audio.bit_perfect"),
                             )
-                            1 -> SettingsToggleCard(
+                            1 -> SettingsActionCard(
                                 icon = Icons.Rounded.Usb,
                                 iconContainer = MaterialTheme.colorScheme.primaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                title = stringResource(R.string.set_usb_title),
+                                title = stringResource(R.string.set_usb_driver_title),
                                 subtitle = if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
                                     stringResource(R.string.set_usb_old)
-                                } else if (usbExclusiveEnabled || misc.isBitPerfectEnabled) {
-                                    stringResource(R.string.set_usb_on)
                                 } else {
-                                    stringResource(R.string.set_usb_off)
+                                    textContext.getString(R.string.set_clarity_row, bitPerfectDriver.title, bitPerfectDriver.subtitle)
                                 },
-                                checked = usbExclusiveEnabled,
-                                onCheckedChange = viewModel::setUsbExclusiveEnabled,
+                                onClick = {
+                                    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+                                        viewModel.showToast(textContext.getString(R.string.toast_usb_old))
+                                    } else {
+                                        pendingEnableBitPerfect = false
+                                        showBitPerfectDriverDialog = true
+                                    }
+                                },
                                 position = position,
                                 isHighlighted = (highlightedSettingId == "audio.usb_exclusive"),
                             )
@@ -1317,7 +1454,7 @@ fun SettingsScreen(
                                 isHighlighted = (highlightedSettingId == "audio.system_audio_effects"),
                             )
                             8 -> SettingsToggleCard(
-                                icon = Icons.Rounded.Waves,
+                                icon = SettingsServiceGlyphs.StudioClarity,
                                 iconContainer = MaterialTheme.colorScheme.secondaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 title = stringResource(R.string.settings_studio_clarity),
@@ -1758,7 +1895,7 @@ fun SettingsScreen(
                         item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SectionLabel(textContext.getString(R.string.set_bg_and_colors))
-                    SettingsGroup(rowCount = 4) { index, position ->
+                    SettingsGroup(rowCount = 5) { index, position ->
                         when (index) {
                             0 -> SettingsActionCard(
                                 icon = Icons.Rounded.Palette,
@@ -1794,7 +1931,7 @@ fun SettingsScreen(
                                 position = position,
                                 isHighlighted = (highlightedSettingId == "appearance.dynamic_now_playing"),
                             )
-                            else -> SettingsToggleCard(
+                            3 -> SettingsToggleCard(
                                 icon = Icons.Rounded.Waves,
                                 iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -1806,8 +1943,20 @@ fun SettingsScreen(
                                 },
                                 checked = misc.fluidBeatSyncEnabled,
                                 onCheckedChange = viewModel::setFluidBeatSyncEnabled,
+                                enabled = misc.nowPlayingBackgroundStyle == com.lastwave.app.data.local.NowPlayingBackgroundStyle.FLUID,
                                 position = position,
                                 isHighlighted = (highlightedSettingId == "appearance.fluid_beat_sync"),
+                            )
+                            else -> SettingsToggleCard(
+                                icon = Icons.Rounded.BubbleChart,
+                                iconContainer = MaterialTheme.colorScheme.primaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                title = stringResource(R.string.settings_now_playing_media_glass),
+                                subtitle = stringResource(R.string.settings_now_playing_media_glass_sub),
+                                checked = misc.nowPlayingMediaGlassEnabled,
+                                onCheckedChange = viewModel::setNowPlayingMediaGlassEnabled,
+                                position = position,
+                                isHighlighted = (highlightedSettingId == "now_playing.media_glass"),
                             )
                         }
                     }
@@ -1816,7 +1965,7 @@ fun SettingsScreen(
                         item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SectionLabel(textContext.getString(R.string.set_controls_and_layout))
-                    SettingsGroup(rowCount = 4) { index, position ->
+                    SettingsGroup(rowCount = 5) { index, position ->
                         when (index) {
                             0 -> SettingsActionCard(
                                 icon = Icons.Rounded.AutoAwesome,
@@ -1856,7 +2005,7 @@ fun SettingsScreen(
                                 position = position,
                                 isHighlighted = (highlightedSettingId == "appearance.button_now_playing"),
                             )
-                            else -> SettingsToggleCard(
+                            3 -> SettingsToggleCard(
                                 icon = Icons.Rounded.SmartDisplay,
                                 iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
                                 iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -1865,6 +2014,21 @@ fun SettingsScreen(
                                 checked = misc.musicVideoFullBleed,
                                 onCheckedChange = viewModel::setMusicVideoFullBleed,
                                 position = position,
+                            )
+                            4 -> SettingsToggleCard(
+                                icon = Icons.Rounded.LinearScale,
+                                iconContainer = MaterialTheme.colorScheme.secondaryContainer,
+                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                title = stringResource(R.string.settings_mini_player_timeline),
+                                subtitle = stringResource(
+                                    if (theme?.liquidGlass == true) R.string.settings_mini_player_timeline_glass_disabled
+                                    else R.string.settings_mini_player_timeline_sub,
+                                ),
+                                checked = misc.miniPlayerTimelineEnabled && theme?.liquidGlass != true,
+                                onCheckedChange = viewModel::setMiniPlayerTimelineEnabled,
+                                enabled = theme?.liquidGlass != true,
+                                position = position,
+                                isHighlighted = (highlightedSettingId == "appearance.mini_player_timeline"),
                             )
                         }
                     }
@@ -1955,7 +2119,7 @@ fun SettingsScreen(
                         if (!ytConnected) {
                             when (index) {
                                 0 -> SettingsActionCard(
-                                    icon = Icons.Rounded.CloudSync,
+                                    icon = SettingsServiceGlyphs.YouTube,
                                     iconContainer = MaterialTheme.colorScheme.primaryContainer,
                                     iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     title = stringResource(R.string.settings_connect_yt),
@@ -2556,7 +2720,8 @@ fun SettingsScreen(
                         item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SectionLabel(stringResource(R.string.settings_section_about))
-                    SettingsGroup(rowCount = 4) { index, position ->
+                    var crashReporting by remember { mutableStateOf(com.lastwave.app.diagnostics.SentryReporting.isEnabled(context)) }
+                    SettingsGroup(rowCount = 5) { index, position ->
                         when (index) {
                             0 -> SettingsActionCard(
                                 icon = Icons.AutoMirrored.Rounded.Send,
@@ -2610,6 +2775,20 @@ fun SettingsScreen(
                                 onClick = { viewModel.exportDiagnostics() },
                                 position = position,
                                 isHighlighted = (highlightedSettingId == "about.diagnostics"),
+                            )
+                            4 -> SettingsToggleCard(
+                                icon = Icons.Rounded.BugReport,
+                                iconContainer = MaterialTheme.colorScheme.errorContainer,
+                                iconTint = MaterialTheme.colorScheme.onErrorContainer,
+                                title = stringResource(R.string.settings_crash_reporting),
+                                subtitle = stringResource(R.string.settings_crash_reporting_sub),
+                                checked = crashReporting,
+                                onCheckedChange = { enabled ->
+                                    crashReporting = enabled
+                                    com.lastwave.app.diagnostics.SentryReporting.setEnabled(context, enabled)
+                                },
+                                position = position,
+                                isHighlighted = (highlightedSettingId == "about.crash_reporting"),
                             )
                         }
                     }
@@ -2887,144 +3066,109 @@ fun SettingsScreen(
     // -- App language picker (Settings -> Language) styled like reference screenshot --
     if (showLanguageDialog) {
         var selectedLanguage by remember(currentLanguage) { mutableStateOf(currentLanguage) }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { showLanguageDialog = false }) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 16.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        Icons.Rounded.Language,
-                        contentDescription = null,
-                        modifier = Modifier.size(32.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.settings_language_dialog_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(18.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 380.dp),
-                        ) {
-                            items(AppLanguage.SELECTABLE) { language ->
-                                val isSelected = language == selectedLanguage
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                            else Color.Transparent
-                                        )
-                                        .clickable { selectedLanguage = language }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    if (language == AppLanguage.SYSTEM) {
+        val languages = AppLanguage.SELECTABLE
+        ExpressiveModalSheet(
+            title = stringResource(R.string.settings_language_dialog_title),
+            icon = Icons.Rounded.Language,
+            onDismiss = { showLanguageDialog = false },
+            scrollable = true,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                ExpressiveSegmentedGroup {
+                    languages.forEachIndexed { index, language ->
+                        val isSelected = language == selectedLanguage
+                        val flag = when (language) {
+                            AppLanguage.ENGLISH -> "🇺🇸"
+                            AppLanguage.TURKISH -> "🇹🇷"
+                            AppLanguage.CHINESE_SIMPLIFIED -> "🇨🇳"
+                            AppLanguage.RUSSIAN -> "🇷🇺"
+                            AppLanguage.PORTUGUESE_BRAZIL -> "🇧🇷"
+                            AppLanguage.SPANISH -> "🇪🇸"
+                            AppLanguage.INDONESIAN -> "🇮🇩"
+                            AppLanguage.HINDI, AppLanguage.BENGALI -> "🇮🇳"
+                            AppLanguage.GERMAN -> "🇩🇪"
+                            AppLanguage.FRENCH -> "🇫🇷"
+                            AppLanguage.ITALIAN -> "🇮🇹"
+                            AppLanguage.JAPANESE -> "🇯🇵"
+                            AppLanguage.KOREAN -> "🇰🇷"
+                            AppLanguage.ARABIC -> "🇸🇦"
+                            AppLanguage.VIETNAMESE -> "🇻🇳"
+                            else -> "🌐"
+                        }
+                        ExpressiveSegmentedOptionRow(
+                            selected = isSelected,
+                            position = groupPositionFor(index, languages.size),
+                            title = language.nativeDisplayName(),
+                            leadingContent = {
+                                if (language == AppLanguage.SYSTEM) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Icon(
                                             Icons.Rounded.Android,
                                             contentDescription = null,
-                                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-                                                   else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(24.dp),
+                                            tint = if (isSelected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
                                         )
-                                    } else {
-                                        val flag = when (language) {
-                                            AppLanguage.ENGLISH -> "🇺🇸"
-                                            AppLanguage.TURKISH -> "🇹🇷"
-                                            AppLanguage.CHINESE_SIMPLIFIED -> "🇨🇳"
-                                            AppLanguage.RUSSIAN -> "🇷🇺"
-                                            AppLanguage.PORTUGUESE_BRAZIL -> "🇧🇷"
-                                            AppLanguage.SPANISH -> "🇪🇸"
-                                            AppLanguage.INDONESIAN -> "🇮🇩"
-                                            AppLanguage.HINDI, AppLanguage.BENGALI -> "🇮🇳"
-                                            AppLanguage.GERMAN -> "🇩🇪"
-                                            AppLanguage.FRENCH -> "🇫🇷"
-                                            AppLanguage.ITALIAN -> "🇮🇹"
-                                            AppLanguage.JAPANESE -> "🇯🇵"
-                                            AppLanguage.KOREAN -> "🇰🇷"
-                                            AppLanguage.ARABIC -> "🇸🇦"
-                                            AppLanguage.VIETNAMESE -> "🇻🇳"
-                                            else -> "🌐"
-                                        }
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Text(
                                             flag,
                                             style = MaterialTheme.typography.titleMedium,
                                         )
                                     }
-                                    Spacer(Modifier.width(14.dp))
-                                    Text(
-                                        language.nativeDisplayName(),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) MaterialTheme.colorScheme.onSurface
-                                               else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    RadioButton(
-                                        selected = isSelected,
-                                        onClick = { selectedLanguage = language },
-                                    )
                                 }
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(20.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(
-                            onClick = { showLanguageDialog = false },
-                            shape = CircleShape,
-                        ) {
-                            Text(
-                                stringResource(R.string.common_cancel),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                viewModel.setAppLanguage(selectedLanguage)
-                                showLanguageDialog = false
                             },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
-                        ) {
-                            Text(
-                                stringResource(android.R.string.ok),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                            onClick = { selectedLanguage = language },
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledTonalButton(
+                        onClick = { showLanguageDialog = false },
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.common_cancel),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            viewModel.setAppLanguage(selectedLanguage)
+                            showLanguageDialog = false
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) {
+                        Text(
+                            stringResource(android.R.string.ok),
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
@@ -3226,6 +3370,25 @@ fun SettingsScreen(
         )
     }
 
+    if (showBitPerfectDriverDialog) {
+        BitPerfectDriverDialog(
+            current = bitPerfectDriver,
+            onSelect = { driver ->
+                if (pendingEnableBitPerfect) {
+                    viewModel.enableBitPerfectWithDriver(driver)
+                } else {
+                    viewModel.setBitPerfectDriver(driver)
+                }
+                pendingEnableBitPerfect = false
+                showBitPerfectDriverDialog = false
+            },
+            onDismiss = {
+                pendingEnableBitPerfect = false
+                showBitPerfectDriverDialog = false
+            },
+        )
+    }
+
     if (showUsbVolumeModeDialog) {
         UsbVolumeModeDialog(
             current = usbVolumeMode,
@@ -3289,179 +3452,65 @@ fun SettingsScreen(
             Triple(4, textContext.getString(R.string.menu_quality_saver), textContext.getString(R.string.set_data_saver_sub) to "DATA SAVER"),
         )
         val selectedQuality = if (editingCellularQuality) misc.cellularStreamingQuality else misc.wifiStreamingQuality
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-
-        ModalBottomSheet(
-            onDismissRequest = { showQualityDialog = false },
-            sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            dragHandle = {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                    modifier = Modifier
-                        .padding(top = 12.dp, bottom = 8.dp)
-                        .size(width = 36.dp, height = 4.dp),
-                ) {}
-            },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .adaptiveContentWidth(maxWidth = 640.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp + safeDrawingBottomPadding()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 4.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.HighQuality,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(
-                            if (editingCellularQuality) textContext.getString(R.string.set_mobile_quality) else textContext.getString(R.string.set_wifi_streaming_quality_label),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            textContext.getString(R.string.set_quality_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+        ExpressiveQualityPickerSheet(
+            title = if (editingCellularQuality) textContext.getString(R.string.set_mobile_quality) else textContext.getString(R.string.set_wifi_streaming_quality_label),
+            subtitle = textContext.getString(R.string.set_quality_hint),
+            note = textContext.getString(R.string.set_streaming_quality_fallback_sub),
+            icon = Icons.Rounded.HighQuality,
+            tiers = tiers,
+            selectedId = selectedQuality,
+            onSelect = { qualityId ->
+                if (editingCellularQuality) {
+                    viewModel.setCellularStreamingQuality(qualityId)
+                } else {
+                    viewModel.setWifiStreamingQuality(qualityId)
                 }
+                showQualityDialog = false
+            },
+            onDismiss = { showQualityDialog = false },
+        )
+    }
 
-                Text(
-                    textContext.getString(R.string.set_streaming_quality_fallback_sub),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    tiers.forEach { (qualityId, title, meta) ->
-                        val (subtitle, badge) = meta
-                        val isSelected = selectedQuality == qualityId
-                        Surface(
-                            onClick = {
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
-                                if (editingCellularQuality) {
-                                    viewModel.setCellularStreamingQuality(qualityId)
-                                } else {
-                                    viewModel.setWifiStreamingQuality(qualityId)
-                                }
-                                showQualityDialog = false
-                            },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = if (isSelected) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-                            shadowElevation = if (isSelected) 3.dp else 0.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            title,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        ) {
-                                            Text(
-                                                badge,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-
-                                if (isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Check,
-                                            contentDescription = stringResource(R.string.set_selected_cd),
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+    if (showHiResStartDialog) {
+        val modes = com.lastwave.app.data.local.HiResStart.entries
+        ExpressiveModalSheet(
+            title = textContext.getString(R.string.set_auto_upgrade_hi_res),
+            icon = Icons.Rounded.HighQuality,
+            onDismiss = { showHiResStartDialog = false },
+        ) {
+            ExpressiveSegmentedGroup {
+                modes.forEachIndexed { index, mode ->
+                    ExpressiveSegmentedOptionRow(
+                        selected = misc.hiResStart == mode,
+                        position = groupPositionFor(index, modes.size),
+                        title = mode.title,
+                        subtitle = mode.subtitle,
+                        onClick = {
+                            viewModel.setHiResStart(mode)
+                            showHiResStartDialog = false
+                        },
+                    )
                 }
             }
         }
     }
 
-    if (showHiResStartDialog) {
-        AlertDialog(
-            onDismissRequest = { showHiResStartDialog = false },
-            title = { Text(textContext.getString(R.string.set_auto_upgrade_hi_res)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    com.lastwave.app.data.local.HiResStart.entries.forEach { mode ->
-                        SettingsRadioOption(
-                            label = mode.title,
-                            subtitle = mode.subtitle,
-                            selected = misc.hiResStart == mode,
-                            onClick = {
-                                viewModel.setHiResStart(mode)
-                                showHiResStartDialog = false
-                            },
-                        )
-                    }
-                }
+    if (showDownloadQualityDialog || showAutoSaveQualityDialog) {
+        val isAutoSavePicker = showAutoSaveQualityDialog
+        val pickerTiers = listOf(
+            if (isAutoSavePicker) {
+                Triple(
+                    DOWNLOAD_QUALITY_MATCH_PLAYING,
+                    stringResource(R.string.settings_auto_save_liked_quality_match),
+                    stringResource(R.string.settings_auto_save_liked_quality_match_sub) to "AUTO",
+                )
+            } else {
+                Triple(
+                    DOWNLOAD_QUALITY_SELECT_AT_DOWNLOAD_TIME,
+                    stringResource(R.string.settings_download_quality_select),
+                    textContext.getString(R.string.dl_quality_ask_sub) to "SELECT",
+                )
             },
-            confirmButton = {
-                TextButton(onClick = { showHiResStartDialog = false }) { Text(stringResource(R.string.common_done)) }
-            },
-        )
-    }
-
-    if (showDownloadQualityDialog) {
-        val downloadTiers = listOf(
-            Triple(DOWNLOAD_QUALITY_SELECT_AT_DOWNLOAD_TIME, stringResource(R.string.settings_download_quality_select), textContext.getString(R.string.dl_quality_ask_sub) to "SELECT"),
             Triple(28, "Dolby Atmos", textContext.getString(R.string.set_spatial_audio_sub) to "ATMOS"),
             Triple(27, textContext.getString(R.string.set_hi_res_audio_max), textContext.getString(R.string.dl_studio_quality_sub) to "24-BIT / 192k"),
             Triple(7, textContext.getString(R.string.set_hi_res_audio), "24-bit / 96 kHz • Studio FLAC" to "24-BIT / 96k"),
@@ -3470,145 +3519,36 @@ fun SettingsScreen(
             Triple(4, textContext.getString(R.string.menu_quality_saver), "96 kbps • High Efficiency AAC" to "96 kbps"),
             Triple(-1, textContext.getString(R.string.settings_section_youtube), "128-256 kbps • YouTube Music AAC / Opus stream" to "YOUTUBE"),
         )
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-
-        ModalBottomSheet(
-            onDismissRequest = { showDownloadQualityDialog = false },
-            sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            dragHandle = {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                    modifier = Modifier
-                        .padding(top = 12.dp, bottom = 8.dp)
-                        .size(width = 36.dp, height = 4.dp),
-                ) {}
+        val activeSelectedQuality = if (isAutoSavePicker) misc.autoSaveLikedQuality else misc.downloadQuality
+        ExpressiveQualityPickerSheet(
+            title = if (isAutoSavePicker) {
+                stringResource(R.string.settings_auto_save_liked_quality)
+            } else {
+                textContext.getString(R.string.settings_download_quality)
             },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .adaptiveContentWidth(maxWidth = 640.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp + safeDrawingBottomPadding()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 4.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.secondaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.CloudDownload,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(
-                            textContext.getString(R.string.settings_download_quality),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            textContext.getString(R.string.set_download_format_sub),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            subtitle = if (isAutoSavePicker) {
+                stringResource(R.string.settings_auto_save_liked_quality_sub)
+            } else {
+                textContext.getString(R.string.set_download_format_sub)
+            },
+            note = textContext.getString(R.string.set_download_quality_fallback_sub),
+            icon = Icons.Rounded.CloudDownload,
+            tiers = pickerTiers,
+            selectedId = activeSelectedQuality,
+            onSelect = { qualityId ->
+                if (isAutoSavePicker) {
+                    viewModel.setAutoSaveLikedQuality(qualityId)
+                    showAutoSaveQualityDialog = false
+                } else {
+                    viewModel.setDownloadQuality(qualityId)
+                    showDownloadQualityDialog = false
                 }
-
-                Text(
-                    textContext.getString(R.string.set_download_quality_fallback_sub),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    downloadTiers.forEach { (qualityId, title, meta) ->
-                        val (subtitle, badge) = meta
-                        val isSelected = misc.downloadQuality == qualityId
-                        Surface(
-                            onClick = {
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
-                                viewModel.setDownloadQuality(qualityId)
-                                showDownloadQualityDialog = false
-                            },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = if (isSelected) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-                            shadowElevation = if (isSelected) 3.dp else 0.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            title,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        ) {
-                                            Text(
-                                                badge,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-
-                                if (isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Check,
-                                            contentDescription = stringResource(R.string.set_selected_cd),
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            },
+            onDismiss = {
+                showDownloadQualityDialog = false
+                showAutoSaveQualityDialog = false
+            },
+        )
     }
 
     if (showYouTubeImportSheet) {
@@ -3740,6 +3680,47 @@ fun SettingsScreen(
                             Text(textContext.getString(R.string.common_close), fontWeight = FontWeight.SemiBold)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpressiveQualityPickerSheet(
+    title: String,
+    subtitle: String,
+    note: String,
+    icon: ImageVector,
+    tiers: List<Triple<Int, String, Pair<String, String>>>,
+    selectedId: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ExpressiveModalSheet(
+        title = title,
+        subtitle = subtitle,
+        icon = icon,
+        onDismiss = onDismiss,
+        scrollable = true,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
+            ExpressiveSegmentedGroup {
+                tiers.forEachIndexed { index, (qualityId, tierTitle, meta) ->
+                    val (tierSubtitle, badge) = meta
+                    ExpressiveSegmentedOptionRow(
+                        selected = selectedId == qualityId,
+                        position = groupPositionFor(index, tiers.size),
+                        title = tierTitle,
+                        subtitle = tierSubtitle,
+                        badge = badge,
+                        onClick = { onSelect(qualityId) },
+                    )
                 }
             }
         }

@@ -137,7 +137,9 @@ import com.lastwave.app.playback.toPlayableTrack
 import com.lastwave.app.ui.common.ArtworkImage
 import com.lastwave.app.ui.common.EdgeToEdgeDialogWindow
 import com.lastwave.app.ui.common.ExpressiveGroupTrackRow
+import com.lastwave.app.ui.common.ExpressiveModalSheet
 import com.lastwave.app.ui.common.ExpressiveMotion
+import com.lastwave.app.ui.common.ExpressiveSegmentedOptionRow
 import com.lastwave.app.ui.common.GroupGap
 import com.lastwave.app.ui.common.GroupPosition
 import com.lastwave.app.ui.common.OverflowMenuButton
@@ -689,7 +691,7 @@ fun LocalMusicHub(
                 item(key = "local_permission_banner") {
                     LocalPermissionCard(
                         onGrantPermission = { requestAutoScanWithPermission() },
-                        onPickFolder = { folderPicker.launch(null) },
+                        onPickFolder = { com.lastwave.app.ui.common.launchSafely(folderPicker, null, context) },
                     )
                 }
             }
@@ -985,7 +987,7 @@ fun LocalMusicHub(
                                 message = if (searchQuery.isNotBlank()) stringResource(R.string.local_empty_filtered)
                                 else stringResource(R.string.local_empty_tracks),
                                 primaryActionLabel = if (searchQuery.isBlank()) stringResource(R.string.local_choose_folder) else null,
-                                onPrimaryAction = if (searchQuery.isBlank()) { { folderPicker.launch(null) } } else null,
+                                onPrimaryAction = if (searchQuery.isBlank()) { { com.lastwave.app.ui.common.launchSafely(folderPicker, null, context) } } else null,
                             )
                         }
                     } else if (isGridView) {
@@ -1185,7 +1187,7 @@ fun LocalMusicHub(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             FilledTonalButton(
-                                onClick = { folderPicker.launch(null) },
+                                onClick = { com.lastwave.app.ui.common.launchSafely(folderPicker, null, context) },
                                 enabled = !runningImport,
                                 shape = ExpressivePillShape,
                                 modifier = Modifier.weight(1f),
@@ -1218,7 +1220,7 @@ fun LocalMusicHub(
                             LocalEmptyState(
                                 message = stringResource(R.string.local_no_folder),
                                 primaryActionLabel = stringResource(R.string.local_choose_folder),
-                                onPrimaryAction = { folderPicker.launch(null) },
+                                onPrimaryAction = { com.lastwave.app.ui.common.launchSafely(folderPicker, null, context) },
                             )
                         }
                     } else {
@@ -2558,81 +2560,43 @@ private fun BatchOfflinePlaylistSheet(
     onRequestCreateNew: () -> Unit,
 ) {
     val textContext = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-    ) {
-        EdgeToEdgeDialogWindow()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .adaptiveContentWidth(maxWidth = 640.dp)
-                .align(Alignment.CenterHorizontally)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.local_add_to_offline_playlist),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        pluralStringCountSongs(textContext, tracks.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                FilledTonalButton(onClick = onRequestCreateNew, shape = ExpressivePillShape) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.local_new_playlist))
-                }
-            }
 
-            if (playlists.isEmpty()) {
-                Text(
-                    stringResource(R.string.local_empty_offline_playlists),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(playlists, key = { it.id }) { pl ->
-                        Surface(
-                            onClick = { onPickPlaylist(pl.id) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(pl.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        pluralStringCountSongs(textContext, pl.trackUrls.size),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
+    ExpressiveModalSheet(
+        title = stringResource(R.string.local_add_to_offline_playlist),
+        subtitle = pluralStringCountSongs(textContext, tracks.size),
+        icon = Icons.AutoMirrored.Rounded.QueueMusic,
+        onDismiss = onDismiss,
+        headerTrailing = {
+            FilledTonalButton(onClick = onRequestCreateNew, shape = ExpressivePillShape) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.local_new_playlist))
+            }
+        },
+    ) {
+        if (playlists.isEmpty()) {
+            Text(
+                stringResource(R.string.local_empty_offline_playlists),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                verticalArrangement = Arrangement.spacedBy(GroupGap),
+            ) {
+                itemsIndexed(playlists, key = { _, it -> it.id }) { index, pl ->
+                    ExpressiveSegmentedOptionRow(
+                        selected = false,
+                        position = groupPositionFor(index, playlists.size),
+                        title = pl.name,
+                        subtitle = pluralStringCountSongs(textContext, pl.trackUrls.size),
+                        icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                        showSelectionIndicator = false,
+                        onClick = { onPickPlaylist(pl.id) },
+                    )
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }

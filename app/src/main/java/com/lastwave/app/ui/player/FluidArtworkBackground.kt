@@ -196,7 +196,7 @@ private val textureCache = LinkedHashMap<String, Bitmap>()
 internal suspend fun loadTexture(context: Context, url: String, preBlur: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
     val cacheKey = if (preBlur) "$url-preblurred" else url
     synchronized(textureCache) {
-        textureCache.remove(cacheKey)?.also { textureCache[cacheKey] = it }
+        textureCache.remove(cacheKey)?.takeUnless { it.isRecycled }?.also { textureCache[cacheKey] = it }
     }?.let { return@withContext it }
 
     val request = ImageRequest.Builder(context)
@@ -206,7 +206,9 @@ internal suspend fun loadTexture(context: Context, url: String, preBlur: Boolean
         .build()
     val loader = context.imageLoader
     val result = runCatching { loader.execute(request) }.getOrNull()
-    var bitmap = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap ?: return@withContext null
+    var bitmap = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
+        ?.takeUnless { it.isRecycled }
+        ?: return@withContext null
 
     if (preBlur) {
         bitmap = FastBlur.blurArtwork(bitmap, radius = 18, maxDimension = 64)
@@ -355,15 +357,15 @@ fun FluidArtworkBackground(
     artworkViewModel: ArtworkViewModel = com.lastwave.app.ui.common.LocalArtworkViewModel.current ?: hiltViewModel(),
     fallback: @Composable () -> Unit,
 ) {
-    // Also switches the analyser off when the setting is turned off: the
-    // beat-sync background that would reset it has left composition by then.
-    // Cleared on dispose too, or the audio thread kept analysing every sample after the player closed.
-    DisposableEffect(fluidBeatSyncEnabled) {
-        com.lastwave.app.playback.rhythm.FluidRhythmEngine.isEnabled = fluidBeatSyncEnabled
-        onDispose { com.lastwave.app.playback.rhythm.FluidRhythmEngine.isEnabled = false }
-    }
     val fluidSupported = isFluidSupported()
     val isEnabled = if (extraBlur) lyricsRotatingBackgroundEnabled && rotatingBackgroundEnabled else rotatingBackgroundEnabled
+    val beatSyncActive = fluidBeatSyncEnabled && isEnabled && fluidSupported &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    // Analyse PCM only while a supported beat renderer is present, and stop when it leaves.
+    DisposableEffect(beatSyncActive) {
+        com.lastwave.app.playback.rhythm.FluidRhythmEngine.isEnabled = beatSyncActive
+        onDispose { com.lastwave.app.playback.rhythm.FluidRhythmEngine.isEnabled = false }
+    }
     if (!isEnabled || !fluidSupported) {
         Box(modifier) {
             fallback()
@@ -371,7 +373,7 @@ fun FluidArtworkBackground(
         return
     }
     // Lyra's flow needs AGSL; older devices keep the default fluid.
-    if (fluidBeatSyncEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    if (beatSyncActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         BeatSyncFluidArtworkBackground(track, isPlaying, modifier, extraBlur, artworkViewModel, fallback)
         return
     }
