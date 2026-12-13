@@ -46,14 +46,27 @@ jobs:
             conflicts="$(git diff --name-only --diff-filter=U)"
             echo "Merge conflicts:"
             printf '%s\n' "$conflicts"
-            if [ "$conflicts" = "app/build.gradle.kts" ]; then
-              git checkout --theirs app/build.gradle.kts
-              git add app/build.gradle.kts
-              git -c core.editor=true commit --no-edit || git commit -m "Merge latest LastWave upstream main"
-            else
-              echo "::error::Upstream merge has conflicts beyond app/build.gradle.kts; refusing to discard ForkWave customizations."
-              exit 1
-            fi
+            # Resolve only the three known ForkWave/upstream overlaps:
+            # - keep ForkWave CI workflow (it includes the temporary-signer fix)
+            # - take upstream Gradle config, then restore ForkWave app ID/version below
+            # - keep ForkWave MainShell so account-switch and recommendation-engine actions survive
+            # Any new conflict is intentionally rejected for manual review.
+            while IFS= read -r file; do
+              case "$file" in
+                .github/workflows/build.yml|app/src/main/java/com/lastwave/app/ui/shell/MainShell.kt)
+                  git checkout --ours -- "$file"
+                  ;;
+                app/build.gradle.kts)
+                  git checkout --theirs -- "$file"
+                  ;;
+                *)
+                  echo "::error::Unreviewed merge conflict: $file"
+                  exit 1
+                  ;;
+              esac
+              git add -- "$file"
+            done <<< "$conflicts"
+            git -c core.editor=true commit --no-edit || git commit -m "Merge latest LastWave upstream main"
           fi
 
       - name: Reapply ForkWave identity and version
