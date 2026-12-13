@@ -1,0 +1,127 @@
+name: Sync latest LastWave upstream and build ForkWave
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-upstream-build.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forkwave-upstream-sync-main
+  cancel-in-progress: false
+
+jobs:
+  sync-and-build:
+    runs-on: ubuntu-latest
+    env:
+      SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
+      RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD }}
+      LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
+      LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
+    steps:
+      - name: Checkout ForkWave main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Merge latest upstream main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Clash-Projects/LastWave-Native.git
+          git fetch upstream main
+          UPSTREAM_SHA="$(git rev-parse FETCH_HEAD)"
+          echo "UPSTREAM_SHA=$UPSTREAM_SHA" >> "$GITHUB_ENV"
+          echo "Integrating upstream main at $UPSTREAM_SHA"
+          if ! git merge --no-edit --no-ff FETCH_HEAD; then
+            conflicts="$(git diff --name-only --diff-filter=U)"
+            echo "Merge conflicts:"
+            printf '%s\n' "$conflicts"
+            if [ "$conflicts" = "app/build.gradle.kts" ]; then
+              git checkout --theirs app/build.gradle.kts
+              git add app/build.gradle.kts
+              git -c core.editor=true commit --no-edit || git commit -m "Merge latest LastWave upstream main"
+            else
+              echo "::error::Upstream merge has conflicts beyond app/build.gradle.kts; refusing to discard ForkWave customizations."
+              exit 1
+            fi
+          fi
+
+      - name: Reapply ForkWave identity and version
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          s, n1 = re.subn(r'applicationId = if \(vivoOrigin\) "com\.tencent\.qqmusic" else "[^"]+"',
+                          'applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "legendjunior.forkwave"', s, count=1)
+          s, n2 = re.subn(r'versionCode = \d+', 'versionCode = 42', s, count=1)
+          s, n3 = re.subn(r'versionName = "[^"]+"', 'versionName = "5.4.0-forkwave"', s, count=1)
+          if (n1, n2, n3) != (1, 1, 1):
+              raise SystemExit(f"Could not safely reapply app identity/version: matches={(n1,n2,n3)}")
+          p.write_text(s)
+          PY
+          if ! git diff --quiet; then
+            git add app/build.gradle.kts
+            git commit -m "Preserve ForkWave package identity on upstream sync"
+          fi
+          git push origin HEAD:main
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Prepare release signing
+        if: ${{ env.SIGNING_KEY == '' }}
+        shell: bash
+        run: |
+          TEMP_STORE="$RUNNER_TEMP/forkwave-temporary.p12"
+          TEMP_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -noprompt -keystore "$TEMP_STORE" -storetype PKCS12 -storepass "$TEMP_PASS" -keypass "$TEMP_PASS" -alias temporary_forkwave -keyalg RSA -keysize 2048 -validity 2 -dname "CN=ForkWave Temporary CI,O=Temporary Build,C=IN"
+          echo "RELEASE_STORE_FILE=$TEMP_STORE" >> "$GITHUB_ENV"
+          echo "RELEASE_STORE_PASSWORD=$TEMP_PASS" >> "$GITHUB_ENV"
+          echo "RELEASE_KEY_ALIAS=temporary_forkwave" >> "$GITHUB_ENV"
+          echo "RELEASE_KEY_PASSWORD=$TEMP_PASS" >> "$GITHUB_ENV"
+          echo "::warning::Temporary signing key: this APK cannot update an install signed with a different key."
+
+      - name: Build ForkWave release APK
+        env:
+          ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
+          LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
+          LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Stage and verify APK
+        shell: bash
+        run: |
+          mkdir -p final_apk
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*release*.apk' | head -n1)"
+          test -n "$APK"
+          cp "$APK" "final_apk/ForkWave-5.4.0-upstream-main.apk"
+          SDKROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER="$(find "$SDKROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | head -n1)"
+          if [ -n "$APKSIGNER" ]; then "$APKSIGNER" verify --print-certs final_apk/*.apk; fi
+          ls -lh final_apk/
+
+      - name: Upload ForkWave APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ForkWave-5.4.0-upstream-main
+          path: final_apk/*.apk
+          if-no-files-found: error
