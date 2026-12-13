@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: write
-  workflows: write
 
 concurrency:
   group: forkwave-upstream-sync-main
@@ -38,6 +37,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          FORKWAVE_BASE="$(git rev-parse HEAD)"
           git remote add upstream https://github.com/Clash-Projects/LastWave-Native.git
           git fetch upstream main
           UPSTREAM_SHA="$(git rev-parse FETCH_HEAD)"
@@ -68,6 +68,14 @@ jobs:
               git add -- "$file"
             done <<< "$conflicts"
             git -c core.editor=true commit --no-edit || git commit -m "Merge latest LastWave upstream main"
+          fi
+          # Do not import upstream GitHub Actions workflow files: GITHUB_TOKEN
+          # cannot push workflow-file changes without a PAT. Keep ForkWave CI intact.
+          git rm -r -f .github/workflows
+          git checkout "$FORKWAVE_BASE" -- .github/workflows/
+          git add -A .github/workflows
+          if ! git diff --cached --quiet; then
+            git commit -m "Keep ForkWave GitHub Actions workflows"
           fi
 
       - name: Reapply ForkWave identity and version
