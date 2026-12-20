@@ -2776,6 +2776,7 @@ fun SettingsScreen(
                                 onEnabledChange = viewModel::setDriveAutoBackupEnabled,
                                 onFrequencyChange = viewModel::setDriveBackupFrequency,
                                 onBackupNow = viewModel::backupToDriveNow,
+                                onRestoreFromDrive = viewModel::restoreFromDrive,
                             )
                         }
 
