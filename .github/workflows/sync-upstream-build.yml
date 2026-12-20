@@ -18,6 +18,8 @@ concurrency:
 
 jobs:
   sync-and-build:
+    # Do not re-trigger an upstream sync from commits this workflow pushes itself.
+    if: ${{ github.event_name != 'push' || github.actor != 'github-actions[bot]' }}
     runs-on: ubuntu-latest
     env:
       SIGNING_KEY: ${{ secrets.KEYSTORE_BASE64 }}
