@@ -2,7 +2,6 @@ package com.lastwave.app.data.backup
 
 import android.accounts.Account
 import android.content.Context
-import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
