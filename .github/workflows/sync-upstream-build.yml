@@ -158,7 +158,7 @@ jobs:
           print(f"ForkWave application ID preserved; version bumped to {next_name} ({base_code + 1}).")
           PY
           if ! git diff --quiet; then
-            git add app/build.gradle.kts
+            git add app/build.gradle.kts app/src/main/java/com/lastwave/app/data/update/AppUpdateManager.kt
             git commit -m "Preserve ForkWave identity and bump app version"
           fi
           git push origin HEAD:main
