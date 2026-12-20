@@ -181,8 +181,7 @@ jobs:
           STORE="$RUNNER_TEMP/forkwave-release.p12"
           printf '%s' "$SIGNING_KEY" | base64 --decode > "$STORE"
           test -s "$STORE"
-          keytool -list -keystore "$STORE" -storetype PKCS12 \\
-            -storepass "$RELEASE_STORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" >/dev/null
+          keytool -list -keystore "$STORE" -storetype PKCS12 -storepass "$RELEASE_STORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" >/dev/null
           echo "Permanent PKCS12 keystore and configured alias validated."
 
       - name: Build ForkWave release APK
