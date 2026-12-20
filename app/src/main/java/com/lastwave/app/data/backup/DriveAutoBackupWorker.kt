@@ -3,7 +3,6 @@ package com.lastwave.app.data.backup
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
-import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.hilt.EntryPoint
@@ -36,10 +35,6 @@ class DriveAutoBackupWorker(
         )
         val treeUriText = preferences.getString(DriveAutoBackupManager.KEY_FOLDER_URI, null)
             ?: return Result.failure()
-        if (!preferences.getBoolean(DriveAutoBackupManager.KEY_ENABLED, false) && inputData.getBoolean("manual", false).not()) {
-            return Result.success()
-        }
-
         val entryPoint = EntryPointAccessors.fromApplication(
             applicationContext,
             DriveAutoBackupWorkerEntryPoint::class.java,
