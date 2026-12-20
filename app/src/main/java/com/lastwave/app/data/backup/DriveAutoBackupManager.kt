@@ -51,9 +51,9 @@ class DriveAutoBackupManager @Inject constructor(
     }
 
     /**
-     * Returns Google accounts already present on this Android user profile.
-     * GET_ACCOUNTS is requested by the UI before this is called; account
-     * discovery never launches an account-add or sign-in flow.
+     * Returns Google accounts Android has made visible to this app.
+     * Account visibility is controlled by Android; discovery never launches
+     * an account-add or sign-in flow.
      */
     fun googleAccounts(): List<String> = try {
         AccountManager.get(context)
