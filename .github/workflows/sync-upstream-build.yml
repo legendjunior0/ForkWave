@@ -237,9 +237,19 @@ jobs:
               --title "ForkWave ${VERSION}" \
               --notes "$NOTES"
           fi
+          # Prevent older concurrent sync builds from replacing a newer stable APK.
+          NEW_VERSION="${VERSION%%-*}"
           if gh release view latest >/dev/null 2>&1; then
-            gh release edit latest --title "ForkWave Latest" --notes "$NOTES"
-            gh release upload latest final_apk/ForkWave.apk --clobber
+            CURRENT_NOTES="$(gh release view latest --json body --jq .body)"
+            CURRENT_VERSION="$(printf '%s\\n' "$CURRENT_NOTES" | sed -nE 's/^ForkWave release v([0-9]+\\.[0-9]+\\.[0-9]+).*/\\1/p' | head -n1)"
+            CURRENT_VERSION="${CURRENT_VERSION:-0.0.0}"
+            WINNER="$(printf '%s\\n%s\\n' "$CURRENT_VERSION" "$NEW_VERSION" | sort -V | tail -n1)"
+            if [ "$WINNER" = "$NEW_VERSION" ]; then
+              gh release edit latest --title "ForkWave Latest" --notes "$NOTES"
+              gh release upload latest final_apk/ForkWave.apk --clobber
+            else
+              echo "Keeping newer stable ForkWave version $CURRENT_VERSION; skipping $NEW_VERSION."
+            fi
           else
             gh release create latest final_apk/ForkWave.apk \
               --target "$GITHUB_SHA" \
