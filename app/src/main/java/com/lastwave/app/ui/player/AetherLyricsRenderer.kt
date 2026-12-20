@@ -139,6 +139,7 @@ internal fun AetherLyricsRenderer(
             }
             val translated = when (displayMode) {
                 LyricsDisplayMode.Original -> null
+                LyricsDisplayMode.Both -> subLines?.getOrNull(activeIndex)
                 LyricsDisplayMode.Translated -> subLines?.getOrNull(activeIndex)
                 LyricsDisplayMode.Romanized -> subLines?.getOrNull(activeIndex)
                     ?: lines.getOrNull(activeIndex)?.transliteration
