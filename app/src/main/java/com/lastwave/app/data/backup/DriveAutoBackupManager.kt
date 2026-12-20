@@ -77,6 +77,7 @@ data class DriveAutoBackupState(
 class DriveAuthorizationRequiredException(message: String) : IOException(message)
 private class DriveUnauthorizedException : IOException("Google Drive refused the access token.")
 private class DriveFileMissingException : IOException("The existing Drive backup no longer exists.")
+class DriveExistingBackupException(message: String) : IOException(message)
 private class DriveHttpException(val statusCode: Int, message: String) : IOException(message)
 
 @Singleton
@@ -200,7 +201,7 @@ class DriveAutoBackupManager @Inject constructor(
         .build()
 
     /** Used by both the manual action and the scheduled worker. */
-    suspend fun performBackup(): String = withContext(Dispatchers.IO) {
+    suspend fun performBackup(allowOverwriteExisting: Boolean = false): String = withContext(Dispatchers.IO) {
         val email = prefs.getString("account_email", null)?.takeIf { it.isNotBlank() }
             ?: throw DriveAuthorizationRequiredException("Choose a Google account in Settings → Backup & Restore.")
         mutableState.value = readState().copy(isRunning = true)
@@ -213,7 +214,7 @@ class DriveAutoBackupManager @Inject constructor(
             if (backupJson.isBlank()) throw IOException("ForkWave produced an empty backup.")
 
             withFreshDriveToken(email) { token ->
-                val fileId = uploadBackup(token, backupJson)
+                val fileId = uploadBackup(token, backupJson, allowOverwriteExisting)
                 prefs.edit()
                     .putString("drive_file_id", fileId)
                     .putLong("last_backup_at", System.currentTimeMillis())
@@ -224,6 +225,49 @@ class DriveAutoBackupManager @Inject constructor(
             DRIVE_BACKUP_FILE_NAME
         } catch (error: Exception) {
             prefs.edit().putString("last_error", error.message?.take(240) ?: "Google Drive backup failed.").apply()
+            refreshState()
+            throw error
+        } finally {
+            mutableState.value = readState().copy(isRunning = false)
+        }
+    }
+
+    /** Downloads and validates the same JSON payload used by manual Restore. */
+    suspend fun downloadBackup(): String = withContext(Dispatchers.IO) {
+        val email = prefs.getString("account_email", null)?.takeIf { it.isNotBlank() }
+            ?: throw DriveAuthorizationRequiredException("Choose a Google account in Settings → Backup & Restore.")
+        mutableState.value = readState().copy(isRunning = true)
+        try {
+            withFreshDriveToken(email) { token ->
+                val fileId = prefs.getString("drive_file_id", null)?.takeIf { it.isNotBlank() }
+                    ?: findBackupFile(token)
+                    ?: throw IOException("No ForkWave automatic backup was found in this Google account.")
+                val url = "https://www.googleapis.com/drive/v3/files/${Uri.encode(fileId)}"
+                    .toHttpUrl().newBuilder()
+                    .addQueryParameter("alt", "media")
+                    .build()
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer $token")
+                    .header("User-Agent", "ForkWave-Android")
+                    .get()
+                    .build()
+                val content = execute(request).use { response ->
+                    response.body?.string().orEmpty()
+                }
+                when (backupRepository.checkBackup(content)) {
+                    is BackupCheck.Valid -> {
+                        prefs.edit().putString("drive_file_id", fileId).remove("last_error").apply()
+                        content
+                    }
+                    BackupCheck.UnsupportedSchema ->
+                        throw IOException("This Drive backup was created by a newer ForkWave version. Update the app before restoring it.")
+                    BackupCheck.Invalid ->
+                        throw IOException("The file in Google Drive is not a valid ForkWave backup.")
+                }
+            }
+        } catch (error: Exception) {
+            prefs.edit().putString("last_error", error.message?.take(240) ?: "Google Drive restore failed.").apply()
             refreshState()
             throw error
         } finally {
@@ -311,9 +355,16 @@ class DriveAutoBackupManager @Inject constructor(
         }
     }
 
-    private fun uploadBackup(accessToken: String, content: String): String {
+    private fun uploadBackup(accessToken: String, content: String, allowOverwriteExisting: Boolean): String {
         var fileId = prefs.getString("drive_file_id", null)
-        if (fileId.isNullOrBlank()) fileId = findBackupFile(accessToken)
+        if (fileId.isNullOrBlank()) {
+            fileId = findBackupFile(accessToken)
+            if (!fileId.isNullOrBlank() && !allowOverwriteExisting) {
+                throw DriveExistingBackupException(
+                    "A ForkWave backup already exists in this Google account. Restore it first, or tap Back up now to replace it.",
+                )
+            }
+        }
 
         val bytes = content.toByteArray(Charsets.UTF_8)
         val metadata = JSONObject()
@@ -471,6 +522,9 @@ class DriveAutoBackupWorker(
             Result.success()
         } catch (error: DriveAuthorizationRequiredException) {
             manager.recordWorkerFailure(error.message ?: "Reconnect your Google account to continue backups.")
+            Result.failure()
+        } catch (error: DriveExistingBackupException) {
+            manager.recordWorkerFailure(error.message ?: "Restore the existing backup before automatic backups can replace it.")
             Result.failure()
         } catch (error: DriveHttpException) {
             manager.recordWorkerFailure(error.message ?: "Google Drive rejected the backup.")
