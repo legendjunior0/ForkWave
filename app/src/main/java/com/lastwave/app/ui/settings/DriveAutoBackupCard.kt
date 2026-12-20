@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
@@ -44,6 +45,7 @@ internal fun DriveAutoBackupCard(
     onEnabledChange: (Boolean) -> Unit,
     onFrequencyChange: (DriveBackupFrequency) -> Unit,
     onBackupNow: () -> Unit,
+    onRestoreFromDrive: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -177,11 +179,24 @@ internal fun DriveAutoBackupCard(
                     ) {
                         Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(8.dp))
-                        Text(if (state.isRunning) "Backing up…" else "Back up now")
+                        Text(if (state.isRunning) "Working…" else "Back up now")
                     }
-                    OutlinedButton(onClick = onDisconnect) {
-                        Text("Disconnect")
+                    OutlinedButton(
+                        onClick = onRestoreFromDrive,
+                        enabled = !state.isRunning,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text("Restore")
                     }
+                }
+                TextButton(
+                    onClick = onDisconnect,
+                    modifier = Modifier.align(Alignment.End),
+                    enabled = !state.isRunning,
+                ) {
+                    Text("Disconnect Google account")
                 }
 
                 state.lastBackupAt?.let { timestamp ->
@@ -211,7 +226,7 @@ internal fun DriveAutoBackupCard(
             }
 
             Text(
-                text = "Uploads the exact JSON file created by Backup & Restore to ForkWave's private Drive app-data folder. The single backup is replaced on each run; it is not shown in My Drive and downloaded audio is not uploaded.",
+                text = "Uploads the exact JSON file created by Backup & Restore to ForkWave's private Drive app-data folder. Use Restore to recover it inside ForkWave; the file is hidden from My Drive. Back up now replaces the existing copy, while scheduled backups avoid overwriting an existing remote backup until this device has linked to it. Downloaded audio is not uploaded.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
