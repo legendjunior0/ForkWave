@@ -26,9 +26,12 @@ jobs:
     name: Build Release APK
     runs-on: ubuntu-latest
     env:
-      SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      # Permanent signing credentials already configured in repository secrets.
+      SIGNING_KEY: ${{ secrets.KEYSTORE_BASE64 }}
+      RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
-      RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD }}
       LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
       LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
 
@@ -90,17 +93,19 @@ jobs:
             app/build/automix-renders/
           if-no-files-found: ignore
 
-      - name: Create temporary release signer when permanent key is unavailable
-        if: ${{ env.SIGNING_KEY == '' }}
+      - name: Validate permanent release keystore
         run: |
-          TEMP_STORE="$RUNNER_TEMP/forkwave-temporary.p12"
-          TEMP_PASS="$(openssl rand -hex 24)"
-          keytool -genkeypair -noprompt -keystore "$TEMP_STORE" -storetype PKCS12 -storepass "$TEMP_PASS" -keypass "$TEMP_PASS" -alias temporary_forkwave -keyalg RSA -keysize 2048 -validity 2 -dname "CN=ForkWave Temporary CI,O=Temporary Build,C=IN"
-          echo "RELEASE_STORE_FILE=$TEMP_STORE" >> "$GITHUB_ENV"
-          echo "RELEASE_STORE_PASSWORD=$TEMP_PASS" >> "$GITHUB_ENV"
-          echo "RELEASE_KEY_ALIAS=temporary_forkwave" >> "$GITHUB_ENV"
-          echo "RELEASE_KEY_PASSWORD=$TEMP_PASS" >> "$GITHUB_ENV"
-          echo "::warning::This APK is signed with a one-off temporary key and cannot update an install signed with the permanent key."
+          set -euo pipefail
+          : "${SIGNING_KEY:?Missing repository secret KEYSTORE_BASE64}"
+          : "${RELEASE_STORE_PASSWORD:?Missing repository secret KEYSTORE_PASSWORD}"
+          : "${RELEASE_KEY_ALIAS:?Missing repository secret KEY_ALIAS}"
+          : "${RELEASE_KEY_PASSWORD:?Missing repository secret KEY_PASSWORD}"
+          STORE="$RUNNER_TEMP/forkwave-release.p12"
+          printf '%s' "$SIGNING_KEY" | base64 --decode > "$STORE"
+          test -s "$STORE"
+          keytool -list -keystore "$STORE" -storetype PKCS12 \
+            -storepass "$RELEASE_STORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" >/dev/null
+          echo "Permanent PKCS12 keystore and configured alias validated."
 
       - name: Build Release APK
         # Keep the temporary signer values written to GITHUB_ENV when the permanent
@@ -159,7 +164,7 @@ jobs:
           APK="$(find final_apk -maxdepth 1 -type f -name '*.apk' ! -name 'ForkWave.apk' -print -quit)"
           test -n "$APK"
           cp "$APK" final_apk/ForkWave.apk
-          NOTES="Latest public ForkWave build. This stable download is replaced automatically after each successful build on main.\n\nPackage: legendjunior.forkwave\n\nSigning: this CI build uses a temporary signing key unless a permanent key is configured. It cannot update an installation signed with a different key."
+          NOTES="Latest public ForkWave build. This stable download is replaced automatically after each successful build on main.\n\nPackage: legendjunior.forkwave\n\nSigning: built with the permanent repository-configured signing keystore. Updates still require the same signing certificate as the installed app."
           if gh release view latest >/dev/null 2>&1; then
             gh release edit latest --title "ForkWave Latest" --notes "$NOTES"
             gh release upload latest final_apk/ForkWave.apk --clobber
