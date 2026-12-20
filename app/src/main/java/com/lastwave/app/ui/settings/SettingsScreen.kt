@@ -2688,7 +2688,7 @@ fun SettingsScreen(
                                 title = stringResource(R.string.settings_backup),
                                 subtitle = stringResource(R.string.settings_backup_sub),
                                 onClick = {
-                                    runCatching { backupLauncher.launch("lastwave-backup-${System.currentTimeMillis()}.json") }
+                                    runCatching { backupLauncher.launch("forkwave-backup-${System.currentTimeMillis()}.json") }
                                         .onFailure { viewModel.showToast(context.getString(R.string.toast_no_picker)) }
                                 },
                                 position = position,
@@ -2711,6 +2711,10 @@ fun SettingsScreen(
                     }
                 }
             }
+
+                        item {
+                            DriveAutoBackupCard()
+                        }
 
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
