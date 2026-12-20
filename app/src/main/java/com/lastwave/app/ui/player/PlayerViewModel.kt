@@ -307,7 +307,6 @@ import com.lastwave.app.ui.common.TrackContextMenuSheet
 import com.lastwave.app.ui.common.TrackMenuCapabilities
 import com.lastwave.app.ui.common.TrackMenuTarget
 import com.lastwave.app.ui.common.GroupGap
-import com.lastwave.app.ui.common.TopCurvedSectionClipShape
 import com.lastwave.app.ui.common.groupPositionFor
 import com.lastwave.app.ui.common.groupShape
 import com.lastwave.app.ui.theme.LocalLiquidGlass
@@ -350,7 +349,6 @@ class PlayerViewModel @Inject constructor(
     private val settingsPreferences: com.lastwave.app.data.local.SettingsPreferences,
     val navigator: com.lastwave.app.ui.navigation.ArtistAlbumNavigator,
     val genreExplorer: com.lastwave.app.ui.genres.GenreExplorer,
-    val mixLauncher: com.lastwave.app.ui.generate.MixLauncher,
     private val ytMusicLibraryManager: com.lastwave.app.data.ytmusic.YtMusicLibraryManager,
     private val trackLikeController: com.lastwave.app.data.playlist.TrackLikeController,
     private val downloadManager: com.lastwave.app.data.download.TrackDownloadManager,
@@ -390,6 +388,7 @@ class PlayerViewModel @Inject constructor(
     val offlinePlaylists = localOfflineRepository.playlists
     private var customPlaylistsLoaded = false
     val likedTrackKeys = trackLikeController.likedTrackKeys
+    fun isLiked(track: PlayableTrack, likedKeys: Set<String>) = trackLikeController.isLiked(track, likedKeys)
 
     // Account controls project the same state as the heart. A second status read
     // could arrive after a tap and make the next request perform the opposite action.
@@ -406,6 +405,8 @@ class PlayerViewModel @Inject constructor(
 
     private val _toastMessage = MutableSharedFlow<String>()
     val toastMessage = _toastMessage.asSharedFlow()
+
+    val snackbarEvent = player.zeroVolumePlaybackObserver.snackbarEvent
 
     private val _liveLyricsOffsetMs = MutableStateFlow<Long?>(null)
     val liveLyricsOffsetMs: StateFlow<Long> = combine(
@@ -924,6 +925,25 @@ class PlayerViewModel @Inject constructor(
         return ytMusicLibraryManager.findCachedDuplicatePlaylistIds(remoteIds, generatedTrack)
     }
 
+    fun saveQueueAsPlaylist(title: String, queue: List<PlayableTrack>) {
+        // Playlists hold songs only; a podcast episode would be looked up as a song.
+        val tracks = queue.filter { it.mediaType == com.lastwave.app.playback.MediaType.SONG }.map { it.toGeneratedTrack() }
+        viewModelScope.launch {
+            try {
+                if (tracks.isEmpty()) {
+                    _toastMessage.emit("No songs to save")
+                    return@launch
+                }
+                val saved = playlistRepository.save(title.trim(), "Custom playlist", "custom", tracks)
+                _toastMessage.emit("Saved as \"${saved.title}\"")
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                _toastMessage.emit("Couldn't save playlist. Try again.")
+            }
+        }
+    }
+
     fun createPlaylistAndAdd(title: String, track: PlayableTrack) {
         if (title.isBlank()) return
         val move = takeQuickMove(track)
@@ -1039,10 +1059,11 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun toggleLiked(track: PlayableTrack) {
+    fun toggleLiked(track: PlayableTrack, onResult: ((Boolean) -> Unit)? = null) {
         viewModelScope.launch {
             try {
                 val liked = trackLikeController.toggle(track)
+                onResult?.invoke(liked)
                 _toastMessage.emit(if (liked) "Added to Liked Songs" else "Removed from Liked Songs")
             } catch (cancellation: CancellationException) {
                 throw cancellation

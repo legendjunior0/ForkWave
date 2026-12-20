@@ -72,6 +72,8 @@ fun SignalPathDialog(
     onDowngrade: (() -> Boolean)? = null,
     onReleaseUsbAccess: (() -> Unit)? = null,
     onEngageUsbAccess: (() -> Unit)? = null,
+    platformBitPerfectUnsupportedReason: String? = null,
+    onSwitchToDirectUsb: (() -> Unit)? = null,
     internalAvailability: InternalDirectAvailability? = null,
     internalEnabled: Boolean = false,
     internalUnderruns: Long? = null,
@@ -99,7 +101,8 @@ fun SignalPathDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    // The platform stretch moves the content past the end, then snaps it back.
+                    .verticalScroll(rememberScrollState(), overscrollEffect = null)
                     .padding(20.dp),
             ) {
                 Row(
@@ -530,6 +533,26 @@ fun SignalPathDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Use Exclusive USB DAC")
+                    }
+                }
+                if (!report.usbExclusiveActive && platformBitPerfectUnsupportedReason != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = platformBitPerfectUnsupportedReason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    if (onSwitchToDirectUsb != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                onSwitchToDirectUsb()
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Switch Driver to Direct USB (usbdevfs)")
+                        }
                     }
                 }
                 Row(
