@@ -103,7 +103,7 @@ internal fun DriveAutoBackupCard(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Button(onClick = onSelectAccount, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onSelectFolder, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text("Choose Google Drive folder")
@@ -129,7 +129,7 @@ internal fun DriveAutoBackupCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = onSelectAccount) { Text("Change") }
+                    TextButton(onClick = onSelectFolder) { Text("Change") }
                 }
 
                 Row(
