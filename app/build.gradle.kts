@@ -466,6 +466,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.splashscreen)
     implementation(libs.androidx.browser)
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation(libs.androidx.palette)
 
     // Home-screen "Now Playing" widget (Glance — Compose-style APIs over
