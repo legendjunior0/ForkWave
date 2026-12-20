@@ -66,6 +66,7 @@ class SettingsClearAllDataTest {
     private val generateRepository = mockk<com.lastwave.app.data.generate.GenerateRepository>(relaxed = true)
     private val discoverRepository = mockk<com.lastwave.app.data.discover.DiscoverRepository>(relaxed = true)
     private val backupRepository = mockk<com.lastwave.app.data.backup.BackupRepository>(relaxed = true)
+    private val driveAutoBackupManager = mockk<com.lastwave.app.data.backup.DriveAutoBackupManager>(relaxed = true)
     private val playlistRepository = mockk<com.lastwave.app.data.playlist.PlaylistRepository>(relaxed = true)
     private val musicPlayer = mockk<MusicPlayer>(relaxed = true)
     private val downloadManager = mockk<TrackDownloadManager>(relaxed = true)
@@ -124,6 +125,7 @@ class SettingsClearAllDataTest {
         every { generateRepository.observeRecommendationExclusions() } returns
             MutableStateFlow(emptyList<RecommendationExclusionEntity>())
         every { appUpdateManager.updateInfo } returns MutableStateFlow(UpdateInfo())
+        every { driveAutoBackupManager.settings } returns MutableStateFlow(com.lastwave.app.data.backup.DriveAutoBackupSettings())
         every { musicPlayer.state } returns playerState
         every { musicPlayer.stopAndClear(clearSession = true) } answers { order += "player" }
         coEvery { downloadManager.clearAllDownloads() } coAnswers { order += "downloads" }
@@ -144,6 +146,7 @@ class SettingsClearAllDataTest {
             generateRepository = generateRepository,
             discoverRepository = discoverRepository,
             backupRepository = backupRepository,
+            driveAutoBackupManager = driveAutoBackupManager,
             playlistRepository = playlistRepository,
             musicPlayer = musicPlayer,
             downloadManager = downloadManager,
