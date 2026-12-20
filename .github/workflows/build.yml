@@ -137,17 +137,32 @@ jobs:
 
       - name: Verify APK signature
         run: |
+          set -euo pipefail
           SDKROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          APKSIGNER=$(find "$SDKROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | head -n1)
+          APKSIGNER=$(find "$SDKROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | sort -V | tail -n1)
           if [ -z "$APKSIGNER" ]; then
-            echo "::warning::apksigner not found under $SDKROOT, skipping signature verification"
-          else
-            for apk in final_apk/*.apk; do
-              echo "Verifying $apk ..."
-              "$APKSIGNER" verify --print-certs "$apk" > /dev/null || { echo "::error::APK failed signature verification: $apk"; exit 1; }
-            done
-            echo "All APK signatures valid."
+            echo "::error::apksigner not found under $SDKROOT"
+            exit 1
           fi
+          for apk in final_apk/*.apk; do
+            echo "Verifying $apk ..."
+            CERT_INFO=$("$APKSIGNER" verify --print-certs "$apk")
+            SHA1=$(printf '%s\n' "$CERT_INFO" | grep -i 'certificate SHA-1 digest' | head -n1 | awk -F': ' '{print $2}' | tr -d '[:space:]')
+            SHA256=$(printf '%s\n' "$CERT_INFO" | grep -i 'certificate SHA-256 digest' | head -n1 | awk -F': ' '{print $2}' | tr -d '[:space:]')
+            test -n "$SHA1"
+            test -n "$SHA256"
+            echo "Signing certificate SHA-1: $SHA1"
+            echo "Signing certificate SHA-256: $SHA256"
+            {
+              echo "### Android OAuth certificate — $(basename "$apk")"
+              echo ""
+              echo "- Package: `legendjunior.forkwave`"
+              echo "- SHA-1: `$SHA1`"
+              echo "- SHA-256: `$SHA256`"
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "All APK signatures valid; certificate fingerprints recorded in the job summary."
 
       - name: Upload Release APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
