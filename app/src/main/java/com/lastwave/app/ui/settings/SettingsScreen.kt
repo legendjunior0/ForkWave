@@ -1,11 +1,6 @@
 package com.lastwave.app.ui.settings
 
 import androidx.compose.material3.HorizontalDivider
-import android.app.Activity
-import androidx.activity.result.IntentSenderRequest
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.common.api.Scope
 import com.lastwave.app.data.backup.DriveBackupFrequency
 import com.lastwave.app.data.scrobbler.ExtraService
 import com.lastwave.app.data.local.SeekbarStyle
@@ -638,52 +633,18 @@ fun SettingsScreen(
         if (uri != null) viewModel.exportBackup(uri, appVersionName(context))
     }
 
-    val driveAuthorizationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            runCatching {
-                Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data!!)
-            }.onSuccess(viewModel::completeDriveAccountSelection)
-                .onFailure { error ->
-                    viewModel.showToast("Google Drive authorization failed: ${error.localizedMessage ?: error.message}")
-                }
-        } else if (result.resultCode != Activity.RESULT_CANCELED) {
-            viewModel.showToast("Google Drive account selection was not completed.")
-        }
+    // Android's Storage Access Framework delegates account selection and folder
+    // access to the installed Google Drive document provider. The persisted URI
+    // is used by WorkManager even after the app process or device restarts.
+    val driveFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) viewModel.setDriveBackupFolder(uri)
     }
-
-    val selectDriveAccount: () -> Unit = {
-        val authorizationRequest = AuthorizationRequest.builder()
-            .setRequestedScopes(
-                listOf(
-                    Scope("https://www.googleapis.com/auth/drive.appdata"),
-                ),
-            )
-            .setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
-            .build()
-        Identity.getAuthorizationClient(context)
-            .authorize(authorizationRequest)
-            .addOnSuccessListener { authorization ->
-                if (authorization.hasResolution()) {
-                    val pendingIntent = authorization.pendingIntent
-                    if (pendingIntent == null) {
-                        viewModel.showToast("Google did not provide an account-selection screen.")
-                    } else {
-                        runCatching {
-                            driveAuthorizationLauncher.launch(
-                                IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
-                            )
-                        }.onFailure { error ->
-                            viewModel.showToast("Could not open Google account selection: ${error.localizedMessage ?: error.message}")
-                        }
-                    }
-                } else {
-                    viewModel.completeDriveAccountSelection(authorization)
-                }
-            }
-            .addOnFailureListener { error ->
-                viewModel.showToast("Google Drive authorization failed: ${error.localizedMessage ?: error.message}")
+    val selectDriveFolder: () -> Unit = {
+        runCatching { driveFolderPicker.launch(null) }
+            .onFailure { error ->
+                viewModel.showToast("Could not open the folder picker: ${error.localizedMessage ?: error.message}")
             }
     }
 
@@ -2771,8 +2732,8 @@ fun SettingsScreen(
                         item {
                             DriveAutoBackupCard(
                                 state = driveBackupState,
-                                onSelectAccount = selectDriveAccount,
-                                onDisconnect = viewModel::disconnectDriveBackupAccount,
+                                onSelectFolder = selectDriveFolder,
+                                onDisconnect = viewModel::disconnectDriveBackupFolder,
                                 onEnabledChange = viewModel::setDriveAutoBackupEnabled,
                                 onFrequencyChange = viewModel::setDriveBackupFrequency,
                                 onBackupNow = viewModel::backupToDriveNow,
