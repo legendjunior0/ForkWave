@@ -199,7 +199,7 @@ jobs:
           mkdir -p final_apk
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*release*.apk' | head -n1)"
           test -n "$APK"
-          VERSION="$(grep 'versionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\\1/')"
+          VERSION="$(grep 'versionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           test -n "$VERSION"
           cp "$APK" "final_apk/ForkWave-v${VERSION}-upstream-main.apk"
           SDKROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -222,7 +222,7 @@ jobs:
           set -euo pipefail
           APK="$(find final_apk -maxdepth 1 -type f -name 'ForkWave-v*-upstream-main.apk' -print -quit)"
           test -n "$APK"
-          VERSION="$(grep 'versionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\\1/')"
+          VERSION="$(grep 'versionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           test -n "$VERSION"
           VERSION_TAG="v${VERSION}"
           cp "$APK" "final_apk/ForkWave-v${VERSION}.apk"
