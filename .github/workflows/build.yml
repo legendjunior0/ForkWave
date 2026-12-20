@@ -164,7 +164,21 @@ jobs:
           APK="$(find final_apk -maxdepth 1 -type f -name '*.apk' ! -name 'ForkWave.apk' -print -quit)"
           test -n "$APK"
           cp "$APK" final_apk/ForkWave.apk
-          NOTES="Latest public ForkWave build. This stable download is replaced automatically after each successful build on main.\n\nPackage: legendjunior.forkwave\n\nSigning: built with the permanent repository-configured signing keystore. Updates still require the same signing certificate as the installed app."
+          NOTES="ForkWave release v${APP_VERSION}. Package: legendjunior.forkwave. Built with the permanent repository-configured signing keystore."
+          VERSION_TAG="v${APP_VERSION}"
+          VERSIONED_APK="final_apk/ForkWave-v${APP_VERSION}.apk"
+          cp "$APK" "$VERSIONED_APK"
+          if gh release view "$VERSION_TAG" >/dev/null 2>&1; then
+            gh release edit "$VERSION_TAG" --title "ForkWave ${APP_VERSION}" --notes "$NOTES"
+            gh release upload "$VERSION_TAG" "$VERSIONED_APK" --clobber
+          else
+            gh release create "$VERSION_TAG" "$VERSIONED_APK" \
+              --target "$GITHUB_SHA" \
+              --title "ForkWave ${APP_VERSION}" \
+              --notes "$NOTES"
+          fi
+          # Keep a stable direct-download URL as a convenience; the app updater
+          # uses GitHub's /releases/latest endpoint and therefore sees the versioned tag.
           if gh release view latest >/dev/null 2>&1; then
             gh release edit latest --title "ForkWave Latest" --notes "$NOTES"
             gh release upload latest final_apk/ForkWave.apk --clobber
