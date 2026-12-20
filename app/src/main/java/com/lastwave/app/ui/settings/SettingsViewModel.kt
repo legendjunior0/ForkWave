@@ -185,16 +185,16 @@ class SettingsViewModel @Inject constructor(
 
     fun setDriveAutoBackupEnabled(enabled: Boolean) = driveAutoBackupManager.setEnabled(enabled)
     fun setDriveBackupFrequency(frequency: DriveBackupFrequency) = driveAutoBackupManager.setFrequency(frequency)
-    fun disconnectDriveBackupAccount() = driveAutoBackupManager.disconnectAccount()
+    fun disconnectDriveBackupFolder() = driveAutoBackupManager.disconnectFolder()
 
-    fun completeDriveAccountSelection(result: com.google.android.gms.auth.api.identity.AuthorizationResult) {
+    fun setDriveBackupFolder(uri: android.net.Uri) {
         viewModelScope.launch {
             try {
-                driveAutoBackupManager.acceptAccountSelection(result)
-                showToast("Google Drive account connected")
+                driveAutoBackupManager.setBackupFolder(uri)
+                showToast("Google Drive backup folder selected")
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                showToast("Google Drive connection failed: ${error.localizedMessage ?: error.message ?: "Unknown error"}")
+                showToast("Could not use this backup folder: ${error.localizedMessage ?: error.message ?: "Unknown error"}")
             }
         }
     }
