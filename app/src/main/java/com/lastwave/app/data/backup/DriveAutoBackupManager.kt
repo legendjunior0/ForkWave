@@ -1,5 +1,6 @@
 package com.lastwave.app.data.backup
 
+import android.accounts.AccountManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -27,6 +28,7 @@ enum class DriveBackupFrequency(val label: String, val intervalHours: Long) {
 
 data class DriveAutoBackupSettings(
     val enabled: Boolean = false,
+    val selectedAccountName: String? = null,
     val folderUri: String? = null,
     val folderName: String? = null,
     val frequency: DriveBackupFrequency = DriveBackupFrequency.DAILY,
@@ -49,11 +51,61 @@ class DriveAutoBackupManager @Inject constructor(
     }
 
     /**
+     * Returns Google accounts already present on this Android user profile.
+     * GET_ACCOUNTS is requested by the UI before this is called; account
+     * discovery never launches an account-add or sign-in flow.
+     */
+    fun googleAccounts(): List<String> = try {
+        AccountManager.get(context)
+            .getAccountsByType("com.google")
+            .map { it.name }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sortedBy { it.lowercase() }
+    } catch (_: SecurityException) {
+        emptyList()
+    }
+
+    /**
+     * Switches the backup target to an account already on this device.
+     * The previous folder grant is discarded so the next backup cannot
+     * accidentally continue writing to the old account's Drive folder.
+     */
+    fun setGoogleAccount(accountName: String): Boolean {
+        val normalizedName = accountName.trim()
+        if (normalizedName.isBlank() || normalizedName !in googleAccounts()) return false
+        if (_settings.value.selectedAccountName == normalizedName) return true
+
+        val oldFolderUri = _settings.value.folderUri
+        if (!oldFolderUri.isNullOrBlank()) {
+            runCatching {
+                context.contentResolver.releasePersistableUriPermission(
+                    Uri.parse(oldFolderUri),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+        }
+
+        preferences.edit()
+            .putString(KEY_ACCOUNT_NAME, normalizedName)
+            .remove(KEY_FOLDER_URI)
+            .remove(KEY_FOLDER_NAME)
+            .putBoolean(KEY_ENABLED, false)
+            .remove(KEY_LAST_ERROR)
+            .apply()
+        workManager.cancelUniqueWork(PERIODIC_WORK_NAME)
+        workManager.cancelUniqueWork(MANUAL_WORK_NAME)
+        refresh()
+        return true
+    }
+
+    /**
      * The system folder picker lets the user choose their Google Drive account
      * in Drive's provider UI, then grant ForkWave durable access to one folder.
      * No Google OAuth client or API key is embedded in the APK.
      */
     fun setDriveFolder(uri: Uri): Boolean {
+        if (_settings.value.selectedAccountName.isNullOrBlank()) return false
         // Require the Google Drive DocumentsProvider; do not silently back up
         // to local storage or a different cloud account selected in DocumentsUI.
         val authority = uri.authority.orEmpty()
@@ -129,6 +181,7 @@ class DriveAutoBackupManager @Inject constructor(
         }.getOrDefault(DriveBackupFrequency.DAILY)
         return DriveAutoBackupSettings(
             enabled = preferences.getBoolean(KEY_ENABLED, false),
+            selectedAccountName = preferences.getString(KEY_ACCOUNT_NAME, null),
             folderUri = preferences.getString(KEY_FOLDER_URI, null),
             folderName = preferences.getString(KEY_FOLDER_NAME, null),
             frequency = frequency,
@@ -175,6 +228,7 @@ class DriveAutoBackupManager @Inject constructor(
         )
 
         internal const val KEY_ENABLED = "enabled"
+        internal const val KEY_ACCOUNT_NAME = "account_name"
         internal const val KEY_FOLDER_URI = "folder_uri"
         internal const val KEY_FOLDER_NAME = "folder_name"
         internal const val KEY_FREQUENCY = "frequency"
