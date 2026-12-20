@@ -18,6 +18,8 @@ concurrency:
 
 jobs:
   sync-and-build:
+    # Ignore the version-bump commit pushed by this workflow to prevent a sync loop.
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, 'Preserve ForkWave identity and bump app version') }}
     runs-on: ubuntu-latest
     env:
       SIGNING_KEY: ${{ secrets.KEYSTORE_BASE64 }}
