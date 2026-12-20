@@ -182,11 +182,21 @@ class SettingsViewModel @Inject constructor(
 
     fun refreshDriveAutoBackupSettings() = driveAutoBackupManager.refresh()
 
+    fun availableDriveAccounts(): List<String> = driveAutoBackupManager.googleAccounts()
+
+    fun setDriveAutoBackupAccount(accountName: String) {
+        if (driveAutoBackupManager.setGoogleAccount(accountName)) {
+            showToast("Drive account selected. Choose a folder for this account.")
+        } else {
+            showToast("That Google account is no longer available on this device.")
+        }
+    }
+
     fun setDriveAutoBackupFolder(uri: android.net.Uri) {
         if (driveAutoBackupManager.setDriveFolder(uri)) {
             showToast("Google Drive backup folder saved")
         } else {
-            showToast("Could not access that folder. Choose a writable Google Drive folder and grant access.")
+            showToast("Could not access that folder. Confirm the selected Google account in Drive and grant write access.")
         }
     }
 
