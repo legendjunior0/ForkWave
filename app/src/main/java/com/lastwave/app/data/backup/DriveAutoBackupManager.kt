@@ -256,10 +256,7 @@ class DriveAutoBackupManager @Inject constructor(
                     response.body?.string().orEmpty()
                 }
                 when (backupRepository.checkBackup(content)) {
-                    is BackupCheck.Valid -> {
-                        prefs.edit().putString("drive_file_id", fileId).remove("last_error").apply()
-                        content
-                    }
+                    is BackupCheck.Valid -> content
                     BackupCheck.UnsupportedSchema ->
                         throw IOException("This Drive backup was created by a newer ForkWave version. Update the app before restoring it.")
                     BackupCheck.Invalid ->
@@ -273,6 +270,18 @@ class DriveAutoBackupManager @Inject constructor(
         } finally {
             mutableState.value = readState().copy(isRunning = false)
         }
+    }
+
+    /** Link the remote file only after the user has confirmed and completed Restore. */
+    suspend fun linkExistingBackupAfterRestore() = withContext(Dispatchers.IO) {
+        val email = prefs.getString("account_email", null)?.takeIf { it.isNotBlank() }
+            ?: throw DriveAuthorizationRequiredException("Choose a Google account before linking this backup.")
+        val fileId = withFreshDriveToken(email) { token ->
+            findBackupFile(token)
+                ?: throw IOException("The restored ForkWave backup is no longer in this Google account.")
+        }
+        prefs.edit().putString("drive_file_id", fileId).remove("last_error").apply()
+        refreshState()
     }
 
     fun recordWorkerFailure(message: String) {
@@ -524,8 +533,10 @@ class DriveAutoBackupWorker(
             manager.recordWorkerFailure(error.message ?: "Reconnect your Google account to continue backups.")
             Result.failure()
         } catch (error: DriveExistingBackupException) {
+            // Keep periodic WorkManager execution alive. A fresh install must restore
+            // the existing appDataFolder backup before future scheduled runs overwrite it.
             manager.recordWorkerFailure(error.message ?: "Restore the existing backup before automatic backups can replace it.")
-            Result.failure()
+            Result.success()
         } catch (error: DriveHttpException) {
             manager.recordWorkerFailure(error.message ?: "Google Drive rejected the backup.")
             if (error.statusCode == 429 ||
