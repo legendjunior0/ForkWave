@@ -534,6 +534,8 @@ fun SettingsScreen(
     val loudness by viewModel.loudness.collectAsStateWithLifecycle()
     val updateInfo by viewModel.updateInfo.collectAsStateWithLifecycle()
     val driveAutoBackupSettings by viewModel.driveAutoBackupSettings.collectAsStateWithLifecycle()
+    var driveGoogleAccounts by remember { mutableStateOf(emptyList<String>()) }
+    var showDriveAccountPicker by remember { mutableStateOf(false) }
     val discordPresenceEnabled by viewModel.discordPresenceEnabled.collectAsStateWithLifecycle()
     val discordShowWhenPaused by viewModel.discordShowWhenPaused.collectAsStateWithLifecycle()
     val isLastFmConnected by viewModel.isLastFmConnected.collectAsStateWithLifecycle()
@@ -638,8 +640,34 @@ fun SettingsScreen(
         if (uri != null) viewModel.setDriveAutoBackupFolder(uri)
     }
 
+    val driveAccountsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            driveGoogleAccounts = viewModel.availableDriveAccounts()
+            showDriveAccountPicker = true
+        } else {
+            viewModel.showToast("Account permission is needed to list Google accounts already on this device.")
+        }
+    }
+
+    val requestDriveAccountSelection = {
+        val permission = android.Manifest.permission.GET_ACCOUNTS
+        if (context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            driveGoogleAccounts = viewModel.availableDriveAccounts()
+            showDriveAccountPicker = true
+        } else {
+            driveAccountsPermissionLauncher.launch(permission)
+        }
+    }
+
     androidx.compose.runtime.LaunchedEffect(Unit) {
         viewModel.refreshDriveAutoBackupSettings()
+        if (context.checkSelfPermission(android.Manifest.permission.GET_ACCOUNTS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            driveGoogleAccounts = viewModel.availableDriveAccounts()
+        }
     }
 
     CompositionLocalProvider(
@@ -2726,6 +2754,14 @@ fun SettingsScreen(
                         item {
                             DriveAutoBackupSection(
                                 settings = driveAutoBackupSettings,
+                                availableAccounts = driveGoogleAccounts,
+                                showAccountPicker = showDriveAccountPicker,
+                                onSwitchAccount = requestDriveAccountSelection,
+                                onDismissAccountPicker = { showDriveAccountPicker = false },
+                                onSelectAccount = { account ->
+                                    viewModel.setDriveAutoBackupAccount(account)
+                                    showDriveAccountPicker = false
+                                },
                                 onChooseFolder = {
                                     runCatching { driveFolderLauncher.launch(null) }
                                         .onFailure { viewModel.showToast(context.getString(R.string.toast_no_picker)) }
