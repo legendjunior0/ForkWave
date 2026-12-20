@@ -213,3 +213,36 @@ jobs:
           name: ForkWave-upstream-main
           path: final_apk/*.apk
           if-no-files-found: error
+
+      - name: Publish ForkWave versioned and stable releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find final_apk -maxdepth 1 -type f -name 'ForkWave-v*-upstream-main.apk' -print -quit)"
+          test -n "$APK"
+          VERSION="$(grep 'versionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\\1/')"
+          test -n "$VERSION"
+          VERSION_TAG="v${VERSION}"
+          cp "$APK" "final_apk/ForkWave-v${VERSION}.apk"
+          cp "$APK" final_apk/ForkWave.apk
+          NOTES="ForkWave release v${VERSION}. Package: legendjunior.forkwave. Built after syncing upstream LastWave, preserving ForkWave features, and signing with the permanent repository keystore."
+          if gh release view "$VERSION_TAG" >/dev/null 2>&1; then
+            gh release edit "$VERSION_TAG" --title "ForkWave ${VERSION}" --notes "$NOTES"
+            gh release upload "$VERSION_TAG" "final_apk/ForkWave-v${VERSION}.apk" --clobber
+          else
+            gh release create "$VERSION_TAG" "final_apk/ForkWave-v${VERSION}.apk" \
+              --target "$GITHUB_SHA" \
+              --title "ForkWave ${VERSION}" \
+              --notes "$NOTES"
+          fi
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest --title "ForkWave Latest" --notes "$NOTES"
+            gh release upload latest final_apk/ForkWave.apk --clobber
+          else
+            gh release create latest final_apk/ForkWave.apk \
+              --target "$GITHUB_SHA" \
+              --title "ForkWave Latest" \
+              --notes "$NOTES"
+          fi
