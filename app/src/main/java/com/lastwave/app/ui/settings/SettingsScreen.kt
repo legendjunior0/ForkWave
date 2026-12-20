@@ -2,7 +2,6 @@ package com.lastwave.app.ui.settings
 
 import androidx.compose.material3.HorizontalDivider
 import com.lastwave.app.data.scrobbler.ExtraService
-import com.lastwave.app.data.backup.DriveBackupFrequency
 import com.lastwave.app.data.local.SeekbarStyle
 
 import androidx.compose.ui.layout.layout
