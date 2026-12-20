@@ -640,34 +640,17 @@ fun SettingsScreen(
         if (uri != null) viewModel.setDriveAutoBackupFolder(uri)
     }
 
-    val driveAccountsPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            driveGoogleAccounts = viewModel.availableDriveAccounts()
-            showDriveAccountPicker = true
-        } else {
-            viewModel.showToast("Account permission is needed to list Google accounts already on this device.")
-        }
-    }
-
+    // Show only Google accounts Android has made visible to ForkWave. This
+    // local selector has no Add account action and does not request access to
+    // unrelated account data.
     val requestDriveAccountSelection = {
-        val permission = android.Manifest.permission.GET_ACCOUNTS
-        if (context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            driveGoogleAccounts = viewModel.availableDriveAccounts()
-            showDriveAccountPicker = true
-        } else {
-            driveAccountsPermissionLauncher.launch(permission)
-        }
+        driveGoogleAccounts = viewModel.availableDriveAccounts()
+        showDriveAccountPicker = true
     }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         viewModel.refreshDriveAutoBackupSettings()
-        if (context.checkSelfPermission(android.Manifest.permission.GET_ACCOUNTS) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            driveGoogleAccounts = viewModel.availableDriveAccounts()
-        }
+        driveGoogleAccounts = viewModel.availableDriveAccounts()
     }
 
     CompositionLocalProvider(
