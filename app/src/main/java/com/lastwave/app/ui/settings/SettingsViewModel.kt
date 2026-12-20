@@ -113,6 +113,7 @@ class SettingsViewModel @Inject constructor(
     private val generateRepository: GenerateRepository,
     private val discoverRepository: com.lastwave.app.data.discover.DiscoverRepository,
     private val backupRepository: BackupRepository,
+    private val driveAutoBackupManager: com.lastwave.app.data.backup.DriveAutoBackupManager,
     private val playlistRepository: PlaylistRepository,
     private val musicPlayer: MusicPlayer,
     private val downloadManager: TrackDownloadManager,
@@ -177,6 +178,38 @@ class SettingsViewModel @Inject constructor(
 
     val authState: StateFlow<com.lastwave.app.data.model.AuthState> = authRepository.authState
     val updateInfo = appUpdateManager.updateInfo
+    val driveAutoBackupSettings = driveAutoBackupManager.settings
+
+    fun refreshDriveAutoBackupSettings() = driveAutoBackupManager.refresh()
+
+    fun setDriveAutoBackupFolder(uri: android.net.Uri) {
+        if (driveAutoBackupManager.setDriveFolder(uri)) {
+            showToast("Google Drive backup folder saved")
+        } else {
+            showToast("Could not access that folder. Choose a writable Google Drive folder and grant access.")
+        }
+    }
+
+    fun setDriveAutoBackupEnabled(enabled: Boolean) {
+        if (!driveAutoBackupManager.setEnabled(enabled)) {
+            showToast("Choose a Google Drive folder first")
+        } else {
+            showToast(if (enabled) "Automatic Google Drive backup enabled" else "Automatic Google Drive backup paused")
+        }
+    }
+
+    fun setDriveAutoBackupFrequency(frequency: com.lastwave.app.data.backup.DriveBackupFrequency) {
+        driveAutoBackupManager.setFrequency(frequency)
+        showToast("Backup frequency set to ${frequency.label.lowercase()}")
+    }
+
+    fun backupToDriveNow() {
+        if (driveAutoBackupManager.backupNow()) {
+            showToast("Google Drive backup queued")
+        } else {
+            showToast("Choose a Google Drive folder first")
+        }
+    }
 
     fun checkForUpdates() = appUpdateManager.checkForUpdate(isSilent = false)
     fun openUpdate(context: android.content.Context) = appUpdateManager.openUpdate(context)
