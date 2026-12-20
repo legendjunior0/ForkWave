@@ -146,24 +146,9 @@ jobs:
           fi
           for apk in final_apk/*.apk; do
             echo "Verifying $apk ..."
-            CERT_INFO=$("$APKSIGNER" verify --print-certs "$apk")
-            SHA1=$(printf '%s\n' "$CERT_INFO" | grep -i 'certificate SHA-1 digest' | head -n1 | awk -F': ' '{print $2}' | tr -d '[:space:]')
-            SHA256=$(printf '%s\n' "$CERT_INFO" | grep -i 'certificate SHA-256 digest' | head -n1 | awk -F': ' '{print $2}' | tr -d '[:space:]')
-            test -n "$SHA1"
-            test -n "$SHA256"
-            echo "Signing certificate SHA-1: $SHA1"
-            echo "Signing certificate SHA-256: $SHA256"
-            {
-              echo "### Android OAuth certificate — $(basename "$apk")"
-              echo ""
-              echo "- Package: `legendjunior.forkwave`"
-              echo "- SHA-1: `$SHA1`"
-              echo "- SHA-256: `$SHA256`"
-              echo ""
-            } >> "$GITHUB_STEP_SUMMARY"
+            "$APKSIGNER" verify --print-certs "$apk" >/dev/null
           done
-          echo "All APK signatures valid; certificate fingerprints recorded in the job summary."
-
+          echo "All APK signatures valid."
       - name: Upload Release APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
