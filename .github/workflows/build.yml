@@ -1,5 +1,8 @@
 name: Build LastWave APK
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ main, master, 'feat/**', 'feature/**' ]
@@ -147,3 +150,20 @@ jobs:
           name: LastWave-v${{ steps.prep_apk.outputs.version }}-APK
           path: final_apk/*.apk
           if-no-files-found: error
+
+      - name: Publish APK to public GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.prep_apk.outputs.version }}
+        run: |
+          TAG="v${VERSION}"
+          FILES=(final_apk/*.apk)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "ForkWave ${VERSION}" \
+              --notes "ForkWave build based on the latest merged LastWave upstream. Package: legendjunior.forkwave.\n\nNote: this CI build uses a temporary signing key unless a permanent release key is configured. It cannot update installations signed with a different key."
+          fi
