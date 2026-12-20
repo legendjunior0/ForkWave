@@ -2,6 +2,7 @@ package com.lastwave.app.ui.settings
 
 import androidx.compose.material3.HorizontalDivider
 import com.lastwave.app.data.scrobbler.ExtraService
+import com.lastwave.app.data.backup.DriveBackupFrequency
 import com.lastwave.app.data.local.SeekbarStyle
 
 import androidx.compose.ui.layout.layout
@@ -533,6 +534,7 @@ fun SettingsScreen(
     val internalDirectAvailability by viewModel.internalDirectAvailability.collectAsStateWithLifecycle()
     val loudness by viewModel.loudness.collectAsStateWithLifecycle()
     val updateInfo by viewModel.updateInfo.collectAsStateWithLifecycle()
+    val driveAutoBackupSettings by viewModel.driveAutoBackupSettings.collectAsStateWithLifecycle()
     val discordPresenceEnabled by viewModel.discordPresenceEnabled.collectAsStateWithLifecycle()
     val discordShowWhenPaused by viewModel.discordShowWhenPaused.collectAsStateWithLifecycle()
     val isLastFmConnected by viewModel.isLastFmConnected.collectAsStateWithLifecycle()
@@ -629,6 +631,12 @@ fun SettingsScreen(
     // back to later — unlike a silent write into app-private storage.
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) viewModel.exportBackup(uri, appVersionName(context))
+    }
+
+    // Drive's DocumentsProvider presents the available Google accounts; the
+    // selected account and folder URI are retained for background WorkManager access.
+    val driveFolderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.setDriveAutoBackupFolder(uri)
     }
 
     CompositionLocalProvider(
@@ -2688,7 +2696,7 @@ fun SettingsScreen(
                                 title = stringResource(R.string.settings_backup),
                                 subtitle = stringResource(R.string.settings_backup_sub),
                                 onClick = {
-                                    runCatching { backupLauncher.launch("lastwave-backup-${System.currentTimeMillis()}.json") }
+                                    runCatching { backupLauncher.launch("forkwave-backup-${System.currentTimeMillis()}.json") }
                                         .onFailure { viewModel.showToast(context.getString(R.string.toast_no_picker)) }
                                 },
                                 position = position,
@@ -2711,6 +2719,19 @@ fun SettingsScreen(
                     }
                 }
             }
+
+                        item {
+                            DriveAutoBackupSection(
+                                settings = driveAutoBackupSettings,
+                                onChooseFolder = {
+                                    runCatching { driveFolderLauncher.launch(null) }
+                                        .onFailure { viewModel.showToast(context.getString(R.string.toast_no_picker)) }
+                                },
+                                onEnabledChange = viewModel::setDriveAutoBackupEnabled,
+                                onFrequencyChange = viewModel::setDriveAutoBackupFrequency,
+                                onBackupNow = viewModel::backupToDriveNow,
+                            )
+                        }
 
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
