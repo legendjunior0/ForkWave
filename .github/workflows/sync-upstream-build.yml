@@ -154,7 +154,7 @@ jobs:
           STORE="$RUNNER_TEMP/forkwave-release.p12"
           printf '%s' "$SIGNING_KEY" | base64 --decode > "$STORE"
           test -s "$STORE"
-          keytool -list -keystore "$STORE" -storetype PKCS12 \\
+          keytool -list -keystore "$STORE" -storetype PKCS12 \
             -storepass "$RELEASE_STORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" >/dev/null
           echo "Permanent PKCS12 keystore and configured alias validated."
 
@@ -173,7 +173,7 @@ jobs:
           mkdir -p final_apk
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*release*.apk' | head -n1)"
           test -n "$APK"
-          VERSION="$(grep 'versionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\\1/')"
+          VERSION="$(grep 'versionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           test -n "$VERSION"
           cp "$APK" "final_apk/ForkWave-v${VERSION}-upstream-main.apk"
           SDKROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
