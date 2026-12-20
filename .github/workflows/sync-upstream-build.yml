@@ -42,14 +42,17 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           FORKWAVE_BASE="$(git rev-parse HEAD)"
-          BASE_GRADLE="$(git show "$FORKWAVE_BASE:app/build.gradle.kts")"
-          BASE_VERSION_CODE="$(printf '%s\\n' "$BASE_GRADLE" | sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*$/\\1/p' | head -n1)"
-          BASE_VERSION_NAME="$(printf '%s\\n' "$BASE_GRADLE" | sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*$/\\1/p' | head -n1)"
-          test -n "$BASE_VERSION_CODE"
-          test -n "$BASE_VERSION_NAME"
           echo "FORKWAVE_BASE=$FORKWAVE_BASE" >> "$GITHUB_ENV"
-          echo "FORKWAVE_BASE_VERSION_CODE=$BASE_VERSION_CODE" >> "$GITHUB_ENV"
-          echo "FORKWAVE_BASE_VERSION_NAME=$BASE_VERSION_NAME" >> "$GITHUB_ENV"
+          python3 - "$FORKWAVE_BASE" <<'PY' >> "$GITHUB_ENV"
+          import re, subprocess, sys
+          gradle = subprocess.check_output(["git", "show", f"{sys.argv[1]}:app/build.gradle.kts"], text=True)
+          code = re.search(r"^[[:space:]]*versionCode = (\d+)", gradle, re.M)
+          name = re.search(r'^[[:space:]]*versionName = "([^"]+)"', gradle, re.M)
+          if not code or not name:
+              raise SystemExit("Could not read the existing ForkWave version")
+          print(f"FORKWAVE_BASE_VERSION_CODE={code.group(1)}")
+          print(f"FORKWAVE_BASE_VERSION_NAME={name.group(1)}")
+          PY
           git remote add upstream https://github.com/Clash-Projects/LastWave-Native.git
           git fetch upstream main
           UPSTREAM_SHA="$(git rev-parse FETCH_HEAD)"
@@ -106,18 +109,18 @@ jobs:
           source = p.read_text()
           base_code = int(os.environ["FORKWAVE_BASE_VERSION_CODE"])
           base_name = os.environ["FORKWAVE_BASE_VERSION_NAME"]
-          match = re.fullmatch(r"(\\d+)\\.(\\d+)\\.(\\d+)(?:-forkwave)?", base_name)
+          match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-forkwave)?", base_name)
           if not match:
               raise SystemExit(f"Unexpected ForkWave version format: {base_name}")
           major, minor, patch = map(int, match.groups())
           next_name = f"{major}.{minor}.{patch + 1}-forkwave"
           source, id_count = re.subn(
-              r'applicationId = if \\(vivoOrigin\\) "com\\.tencent\\.qqmusic" else "[^"]+"',
+              r'applicationId = if \(vivoOrigin\) "com\.tencent\.qqmusic" else "[^"]+"',
               'applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "legendjunior.forkwave"',
               source,
               count=1,
           )
-          source, code_count = re.subn(r'versionCode = \\d+', f'versionCode = {base_code + 1}', source, count=1)
+          source, code_count = re.subn(r'versionCode = \d+', f'versionCode = {base_code + 1}', source, count=1)
           source, name_count = re.subn(r'versionName = "[^"]+"', f'versionName = "{next_name}"', source, count=1)
           if (id_count, code_count, name_count) != (1, 1, 1):
               raise SystemExit(
