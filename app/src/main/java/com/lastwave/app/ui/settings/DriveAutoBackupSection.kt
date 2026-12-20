@@ -141,7 +141,7 @@ internal fun DriveAutoBackupSection(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (availableAccounts.isEmpty()) {
                         Text(
-                            "No Google accounts were found. Add an account in Android Settings under Passwords & accounts, then return here.",
+                            "No Google accounts are currently visible to ForkWave. Android controls which accounts apps can see. This selector will not add accounts.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     } else {
