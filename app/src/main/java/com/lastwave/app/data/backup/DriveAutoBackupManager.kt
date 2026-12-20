@@ -12,7 +12,6 @@ import androidx.work.WorkManager
 import androidx.work.CoroutineWorker
 import android.net.Uri
 import android.util.Log
-import androidx.hilt.work.HiltWorker
 import androidx.work.WorkerParameters
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
