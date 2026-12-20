@@ -202,11 +202,23 @@ class SettingsViewModel @Inject constructor(
     fun backupToDriveNow() {
         viewModelScope.launch {
             try {
-                driveAutoBackupManager.performBackup()
+                driveAutoBackupManager.performBackup(allowOverwriteExisting = true)
                 showToast("ForkWave backup uploaded to Google Drive")
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
                 showToast("Google Drive backup failed: ${error.localizedMessage ?: error.message ?: "Unknown error"}")
+            }
+        }
+    }
+
+    fun restoreFromDrive() {
+        viewModelScope.launch {
+            try {
+                val content = driveAutoBackupManager.downloadBackup()
+                stagePendingRestore(content, null)
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                showToast("Google Drive restore failed: ${error.localizedMessage ?: error.message ?: "Unknown error"}")
             }
         }
     }
@@ -1306,7 +1318,7 @@ class SettingsViewModel @Inject constructor(
     /** Called once the file picker returns raw file content — validates and
      *  stages the restore, showing a confirm dialog with the item count
      *  before actually applying anything (§8.6). */
-    fun stagePendingRestore(content: String, uri: android.net.Uri) {
+    fun stagePendingRestore(content: String, uri: android.net.Uri?) {
         launchSettingsAction("stage the restore") {
             val backup = try {
                 kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
