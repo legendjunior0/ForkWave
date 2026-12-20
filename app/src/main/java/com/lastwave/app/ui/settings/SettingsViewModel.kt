@@ -1385,6 +1385,14 @@ class SettingsViewModel @Inject constructor(
                     generateRepository.invalidateRecommendationExclusionCache()
                     discoverRepository.reset()
                     refreshRecommendationExclusionCount()
+                    // A Drive backup lives in appDataFolder. Link it to this install
+                    // only after the user confirms and the restore actually succeeds.
+                    if (pending.pendingRestoreUri == null) {
+                        runCatching { driveAutoBackupManager.linkExistingBackupAfterRestore() }
+                            .onFailure { error ->
+                                showToast("Restore completed, but auto-backup could not link the Drive file: ${error.localizedMessage ?: error.message}")
+                            }
+                    }
                     val exclusionNote = if (result.exclusionCount > 0) " and recommendation exclusions" else ""
                     _uiState.update {
                         it.copy(
