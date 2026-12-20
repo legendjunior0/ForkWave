@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -12,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +27,11 @@ import java.util.Date
 @Composable
 internal fun DriveAutoBackupSection(
     settings: DriveAutoBackupSettings,
+    availableAccounts: List<String>,
+    showAccountPicker: Boolean,
+    onSwitchAccount: () -> Unit,
+    onDismissAccountPicker: () -> Unit,
+    onSelectAccount: (String) -> Unit,
     onChooseFolder: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onFrequencyChange: (DriveBackupFrequency) -> Unit,
@@ -56,16 +63,30 @@ internal fun DriveAutoBackupSection(
             }
 
             Text(
-                settings.folderName?.let { "Destination: Google Drive • $it" }
-                    ?: "Choose a Google account and a folder in Google Drive.",
+                settings.selectedAccountName?.let { "Google account: $it" }
+                    ?: "Select a Google account already added to this device.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = onSwitchAccount,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (settings.selectedAccountName.isNullOrBlank()) "Select Google account" else "Switch Google account")
+            }
+
+            Text(
+                settings.folderName?.let { "Destination folder: $it" }
+                    ?: "Choose a Drive folder for the selected account.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(
                 onClick = onChooseFolder,
+                enabled = !settings.selectedAccountName.isNullOrBlank(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (settings.folderUri.isNullOrBlank()) "Choose Google Drive account & folder" else "Change Drive account or folder")
+                Text(if (settings.folderUri.isNullOrBlank()) "Choose Drive folder" else "Change Drive folder")
             }
 
             Text("Backup frequency", style = MaterialTheme.typography.labelLarge)
@@ -110,5 +131,44 @@ internal fun DriveAutoBackupSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    if (showAccountPicker) {
+        AlertDialog(
+            onDismissRequest = onDismissAccountPicker,
+            title = { Text("Choose a Google account") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (availableAccounts.isEmpty()) {
+                        Text(
+                            "No Google accounts were found. Add an account in Android Settings under Passwords & accounts, then return here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        availableAccounts.forEach { account ->
+                            TextButton(
+                                onClick = { onSelectAccount(account) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = account,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = if (account == settings.selectedAccountName) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissAccountPicker) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
