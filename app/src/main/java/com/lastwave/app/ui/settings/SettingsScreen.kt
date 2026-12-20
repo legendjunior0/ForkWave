@@ -657,9 +657,7 @@ fun SettingsScreen(
         val authorizationRequest = AuthorizationRequest.builder()
             .setRequestedScopes(
                 listOf(
-                    Scope("https://www.googleapis.com/auth/drive.file"),
-                    Scope("email"),
-                    Scope("profile"),
+                    Scope("https://www.googleapis.com/auth/drive.appdata"),
                 ),
             )
             .setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
