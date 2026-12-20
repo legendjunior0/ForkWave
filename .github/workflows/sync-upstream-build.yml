@@ -20,9 +20,11 @@ jobs:
   sync-and-build:
     runs-on: ubuntu-latest
     env:
-      SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      SIGNING_KEY: ${{ secrets.KEYSTORE_BASE64 }}
+      RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
-      RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD }}
       LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
       LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
     steps:
@@ -40,6 +42,14 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           FORKWAVE_BASE="$(git rev-parse HEAD)"
+          BASE_GRADLE="$(git show "$FORKWAVE_BASE:app/build.gradle.kts")"
+          BASE_VERSION_CODE="$(printf '%s\\n' "$BASE_GRADLE" | sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*$/\\1/p' | head -n1)"
+          BASE_VERSION_NAME="$(printf '%s\\n' "$BASE_GRADLE" | sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*$/\\1/p' | head -n1)"
+          test -n "$BASE_VERSION_CODE"
+          test -n "$BASE_VERSION_NAME"
+          echo "FORKWAVE_BASE=$FORKWAVE_BASE" >> "$GITHUB_ENV"
+          echo "FORKWAVE_BASE_VERSION_CODE=$BASE_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "FORKWAVE_BASE_VERSION_NAME=$BASE_VERSION_NAME" >> "$GITHUB_ENV"
           git remote add upstream https://github.com/Clash-Projects/LastWave-Native.git
           git fetch upstream main
           UPSTREAM_SHA="$(git rev-parse FETCH_HEAD)"
@@ -84,25 +94,42 @@ jobs:
             git commit -m "Keep ForkWave GitHub Actions workflows"
           fi
 
-      - name: Reapply ForkWave identity and version
+      - name: Reapply ForkWave identity and bump its version
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import os
           import re
+
           p = Path("app/build.gradle.kts")
-          s = p.read_text()
-          s, n1 = re.subn(r'applicationId = if \(vivoOrigin\) "com\.tencent\.qqmusic" else "[^"]+"',
-                          'applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "legendjunior.forkwave"', s, count=1)
-          s, n2 = re.subn(r'versionCode = \d+', 'versionCode = 44', s, count=1)
-          s, n3 = re.subn(r'versionName = "[^"]+"', 'versionName = "5.5.0-forkwave"', s, count=1)
-          if (n1, n2, n3) != (1, 1, 1):
-              raise SystemExit(f"Could not safely reapply app identity/version: matches={(n1,n2,n3)}")
-          p.write_text(s)
+          source = p.read_text()
+          base_code = int(os.environ["FORKWAVE_BASE_VERSION_CODE"])
+          base_name = os.environ["FORKWAVE_BASE_VERSION_NAME"]
+          match = re.fullmatch(r"(\\d+)\\.(\\d+)\\.(\\d+)(?:-forkwave)?", base_name)
+          if not match:
+              raise SystemExit(f"Unexpected ForkWave version format: {base_name}")
+          major, minor, patch = map(int, match.groups())
+          next_name = f"{major}.{minor}.{patch + 1}-forkwave"
+          source, id_count = re.subn(
+              r'applicationId = if \\(vivoOrigin\\) "com\\.tencent\\.qqmusic" else "[^"]+"',
+              'applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "legendjunior.forkwave"',
+              source,
+              count=1,
+          )
+          source, code_count = re.subn(r'versionCode = \\d+', f'versionCode = {base_code + 1}', source, count=1)
+          source, name_count = re.subn(r'versionName = "[^"]+"', f'versionName = "{next_name}"', source, count=1)
+          if (id_count, code_count, name_count) != (1, 1, 1):
+              raise SystemExit(
+                  f"Could not safely reapply ForkWave identity/version: "
+                  f"matches={(id_count, code_count, name_count)}"
+              )
+          p.write_text(source)
+          print(f"ForkWave application ID preserved; version bumped to {next_name} ({base_code + 1}).")
           PY
           if ! git diff --quiet; then
             git add app/build.gradle.kts
-            git commit -m "Preserve ForkWave package identity on upstream sync"
+            git commit -m "Preserve ForkWave identity and bump app version"
           fi
           git push origin HEAD:main
 
@@ -113,18 +140,20 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Prepare release signing
-        if: ${{ env.SIGNING_KEY == '' }}
+      - name: Validate permanent release keystore
         shell: bash
         run: |
-          TEMP_STORE="$RUNNER_TEMP/forkwave-temporary.p12"
-          TEMP_PASS="$(openssl rand -hex 24)"
-          keytool -genkeypair -noprompt -keystore "$TEMP_STORE" -storetype PKCS12 -storepass "$TEMP_PASS" -keypass "$TEMP_PASS" -alias temporary_forkwave -keyalg RSA -keysize 2048 -validity 2 -dname "CN=ForkWave Temporary CI,O=Temporary Build,C=IN"
-          echo "RELEASE_STORE_FILE=$TEMP_STORE" >> "$GITHUB_ENV"
-          echo "RELEASE_STORE_PASSWORD=$TEMP_PASS" >> "$GITHUB_ENV"
-          echo "RELEASE_KEY_ALIAS=temporary_forkwave" >> "$GITHUB_ENV"
-          echo "RELEASE_KEY_PASSWORD=$TEMP_PASS" >> "$GITHUB_ENV"
-          echo "::warning::Temporary signing key: this APK cannot update an install signed with a different key."
+          set -euo pipefail
+          : "${SIGNING_KEY:?Missing repository secret KEYSTORE_BASE64}"
+          : "${RELEASE_STORE_PASSWORD:?Missing repository secret KEYSTORE_PASSWORD}"
+          : "${RELEASE_KEY_ALIAS:?Missing repository secret KEY_ALIAS}"
+          : "${RELEASE_KEY_PASSWORD:?Missing repository secret KEY_PASSWORD}"
+          STORE="$RUNNER_TEMP/forkwave-release.p12"
+          printf '%s' "$SIGNING_KEY" | base64 --decode > "$STORE"
+          test -s "$STORE"
+          keytool -list -keystore "$STORE" -storetype PKCS12 \\
+            -storepass "$RELEASE_STORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" >/dev/null
+          echo "Permanent PKCS12 keystore and configured alias validated."
 
       - name: Build ForkWave release APK
         env:
@@ -141,7 +170,9 @@ jobs:
           mkdir -p final_apk
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*release*.apk' | head -n1)"
           test -n "$APK"
-          cp "$APK" "final_apk/ForkWave-5.5.0-upstream-main.apk"
+          VERSION="$(grep 'versionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\\1/')"
+          test -n "$VERSION"
+          cp "$APK" "final_apk/ForkWave-v${VERSION}-upstream-main.apk"
           SDKROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER="$(find "$SDKROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | head -n1)"
           if [ -n "$APKSIGNER" ]; then "$APKSIGNER" verify --print-certs final_apk/*.apk; fi
@@ -150,6 +181,6 @@ jobs:
       - name: Upload ForkWave APK
         uses: actions/upload-artifact@v4
         with:
-          name: ForkWave-5.5.0-upstream-main
+          name: ForkWave-upstream-main
           path: final_apk/*.apk
           if-no-files-found: error
