@@ -2,40 +2,46 @@ package com.lastwave.app.data.backup
 
 import android.accounts.Account
 import android.content.Context
+import android.net.Uri
+import android.util.Log
 import androidx.work.Constraints
+import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.CoroutineWorker
-import android.net.Uri
-import android.util.Log
 import androidx.work.WorkerParameters
+import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.auth.api.identity.AuthorizationRequest.Prompt
 import com.google.android.gms.common.api.Scope
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -44,7 +50,8 @@ private const val DRIVE_BACKUP_PREFS = "forkwave_drive_auto_backup"
 private const val DRIVE_BACKUP_WORK = "forkwave_google_drive_auto_backup"
 private const val DRIVE_BACKUP_IMMEDIATE_WORK = "forkwave_google_drive_backup_now"
 private const val DRIVE_BACKUP_FILE_NAME = "ForkWave-auto-backup.json"
-private const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
+private const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
+private const val GOOGLE_ACCOUNT_TYPE = "com.google"
 
 enum class DriveBackupFrequency(val label: String, val intervalHours: Long) {
     TWELVE_HOURS("12 hours", 12),
@@ -68,6 +75,9 @@ data class DriveAutoBackupState(
 )
 
 class DriveAuthorizationRequiredException(message: String) : IOException(message)
+private class DriveUnauthorizedException : IOException("Google Drive refused the access token.")
+private class DriveFileMissingException : IOException("The existing Drive backup no longer exists.")
+private class DriveHttpException(val statusCode: Int, message: String) : IOException(message)
 
 @Singleton
 class DriveAutoBackupManager @Inject constructor(
@@ -76,6 +86,7 @@ class DriveAutoBackupManager @Inject constructor(
     private val httpClient: OkHttpClient,
 ) {
     private val prefs = context.getSharedPreferences(DRIVE_BACKUP_PREFS, Context.MODE_PRIVATE)
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutableState = MutableStateFlow(readState())
     val state: StateFlow<DriveAutoBackupState> = mutableState.asStateFlow()
 
@@ -92,20 +103,20 @@ class DriveAutoBackupManager @Inject constructor(
         mutableState.value = readState().copy(isRunning = mutableState.value.isRunning)
     }
 
-    /** Called only after the foreground account chooser has granted Drive + profile scopes. */
+    /** Called after the account chooser and Drive app-data consent have completed. */
     suspend fun acceptAccountSelection(authorizationResult: AuthorizationResult) = withContext(Dispatchers.IO) {
         if (authorizationResult.hasResolution()) {
-            throw IOException("Google still needs permission. Choose the account again and approve Drive access.")
+            throw IOException("Google Drive permission was not completed. Choose the account and approve access.")
         }
         val token = authorizationResult.accessToken?.takeIf { it.isNotBlank() }
             ?: throw IOException("Google did not return a Drive access token.")
         val user = getGoogleUser(token)
-        val email = user.optString("email").trim()
-        if (email.isBlank()) throw IOException("Google did not return the selected account email.")
+        val email = user.optString("emailAddress").trim()
+        if (email.isBlank()) throw IOException("Google did not return the selected account.")
 
         prefs.edit()
             .putString("account_email", email)
-            .putString("account_name", user.optString("name").takeIf { it.isNotBlank() })
+            .putString("account_name", user.optString("displayName").takeIf { it.isNotBlank() })
             .remove("drive_file_id")
             .remove("last_error")
             .apply()
@@ -136,7 +147,9 @@ class DriveAutoBackupManager @Inject constructor(
         }
     }
 
+    /** Stops scheduling locally and best-effort revokes ForkWave's Drive permission. */
     fun disconnectAccount() {
+        val email = prefs.getString("account_email", null)
         prefs.edit()
             .remove("account_email")
             .remove("account_name")
@@ -147,6 +160,9 @@ class DriveAutoBackupManager @Inject constructor(
         WorkManager.getInstance(context).cancelUniqueWork(DRIVE_BACKUP_WORK)
         WorkManager.getInstance(context).cancelUniqueWork(DRIVE_BACKUP_IMMEDIATE_WORK)
         refreshState()
+        if (!email.isNullOrBlank()) {
+            backgroundScope.launch { revokeDriveAccess(email) }
+        }
     }
 
     fun refresh() = refreshState()
@@ -179,46 +195,35 @@ class DriveAutoBackupManager @Inject constructor(
 
     private fun networkConstraints() = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
+        .setRequiresBatteryNotLow(true)
+        .setRequiresStorageNotLow(true)
         .build()
 
-    /** Used by both the manual "Back up now" action and the scheduled worker. */
+    /** Used by both the manual action and the scheduled worker. */
     suspend fun performBackup(): String = withContext(Dispatchers.IO) {
         val email = prefs.getString("account_email", null)?.takeIf { it.isNotBlank() }
             ?: throw DriveAuthorizationRequiredException("Choose a Google account in Settings → Backup & Restore.")
-
         mutableState.value = readState().copy(isRunning = true)
         try {
-            val request = AuthorizationRequest.builder()
-                .setAccount(Account(email, "com.google"))
-                .setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE), Scope("email"), Scope("profile")))
-                .build()
-            val authorization = Identity.getAuthorizationClient(context).authorize(request).await()
-            if (authorization.hasResolution()) {
-                throw DriveAuthorizationRequiredException(
-                    "Google Drive access needs attention. Reconnect your Google account in Settings → Backup & Restore.",
-                )
-            }
-            val accessToken = authorization.accessToken?.takeIf { it.isNotBlank() }
-                ?: throw DriveAuthorizationRequiredException("Could not refresh Google Drive access. Reconnect your account.")
-
             val appVersion = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
             }.getOrNull() ?: "unknown"
-            // Exactly the same JSON payload used by the existing manual Backup action.
+            // This is byte-for-byte the same JSON payload as the existing manual Backup action.
             val backupJson = backupRepository.buildBackup(appVersion)
             if (backupJson.isBlank()) throw IOException("ForkWave produced an empty backup.")
 
-            val fileId = uploadBackup(accessToken, backupJson)
-            prefs.edit()
-                .putString("drive_file_id", fileId)
-                .putLong("last_backup_at", System.currentTimeMillis())
-                .remove("last_error")
-                .apply()
+            withFreshDriveToken(email) { token ->
+                val fileId = uploadBackup(token, backupJson)
+                prefs.edit()
+                    .putString("drive_file_id", fileId)
+                    .putLong("last_backup_at", System.currentTimeMillis())
+                    .remove("last_error")
+                    .apply()
+            }
             refreshState()
             DRIVE_BACKUP_FILE_NAME
         } catch (error: Exception) {
-            val safeMessage = error.message?.take(240) ?: "Google Drive backup failed."
-            prefs.edit().putString("last_error", safeMessage).apply()
+            prefs.edit().putString("last_error", error.message?.take(240) ?: "Google Drive backup failed.").apply()
             refreshState()
             throw error
         } finally {
@@ -231,68 +236,150 @@ class DriveAutoBackupManager @Inject constructor(
         refreshState()
     }
 
+    private fun buildAuthorizationRequest(email: String? = null): AuthorizationRequest =
+        AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(Scope(DRIVE_APPDATA_SCOPE)))
+            .apply { if (email != null) setAccount(Account(email, GOOGLE_ACCOUNT_TYPE)) }
+            .build()
+
+    private suspend fun authorizeAccount(email: String): String {
+        val result = Identity.getAuthorizationClient(context)
+            .authorize(buildAuthorizationRequest(email))
+            .await()
+        if (result.hasResolution()) {
+            throw DriveAuthorizationRequiredException(
+                "Google Drive access needs attention. Reconnect your Google account in Settings → Backup & Restore.",
+            )
+        }
+        return result.accessToken?.takeIf { it.isNotBlank() }
+            ?: throw DriveAuthorizationRequiredException("Could not obtain Google Drive access. Reconnect your account.")
+    }
+
+    /** Play services can cache an expired token; clear it and retry once if Drive returns 401. */
+    private suspend fun <T> withFreshDriveToken(email: String, block: (String) -> T): T {
+        val firstToken = authorizeAccount(email)
+        return try {
+            block(firstToken)
+        } catch (unauthorized: DriveUnauthorizedException) {
+            runCatching { GoogleAuthUtil.clearToken(context, firstToken) }
+            block(authorizeAccount(email))
+        }
+    }
+
     private fun getGoogleUser(accessToken: String): JSONObject {
+        val url = "https://www.googleapis.com/drive/v3/about".toHttpUrl().newBuilder()
+            .addQueryParameter("fields", "user(emailAddress,displayName)")
+            .build()
         val request = Request.Builder()
-            .url("https://www.googleapis.com/oauth2/v2/userinfo")
+            .url(url)
             .header("Authorization", "Bearer $accessToken")
             .header("User-Agent", "ForkWave-Android")
             .get()
             .build()
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Could not read the selected Google account (HTTP ${response.code}).")
-            return JSONObject(response.body?.string().orEmpty())
+        execute(request).use { response ->
+            return JSONObject(response.body?.string().orEmpty()).optJSONObject("user")
+                ?: throw IOException("Google did not return the selected account.")
+        }
+    }
+
+    private fun findBackupFile(token: String): String? {
+        val url = "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
+            .addQueryParameter("spaces", "appDataFolder")
+            .addQueryParameter("q", "name = '$DRIVE_BACKUP_FILE_NAME' and trashed = false")
+            .addQueryParameter("fields", "files(id,name,modifiedTime,size)")
+            .addQueryParameter("pageSize", "10")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $token")
+            .header("User-Agent", "ForkWave-Android")
+            .get()
+            .build()
+        execute(request).use { response ->
+            val files = JSONObject(response.body?.string().orEmpty()).optJSONArray("files") ?: return null
+            return files.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
         }
     }
 
     private fun uploadBackup(accessToken: String, content: String): String {
-        val currentFileId = prefs.getString("drive_file_id", null)
-        if (!currentFileId.isNullOrBlank()) {
-            val updateUrl = "https://www.googleapis.com/upload/drive/v3/files/${Uri.encode(currentFileId)}?uploadType=media&fields=id"
+        var fileId = prefs.getString("drive_file_id", null)
+        if (fileId.isNullOrBlank()) fileId = findBackupFile(accessToken)
+        if (!fileId.isNullOrBlank()) {
+            val updateUrl = "https://www.googleapis.com/upload/drive/v3/files/${Uri.encode(fileId)}"
+                .toHttpUrl().newBuilder()
+                .addQueryParameter("uploadType", "media")
+                .addQueryParameter("fields", "id")
+                .build()
             val update = Request.Builder()
                 .url(updateUrl)
                 .header("Authorization", "Bearer $accessToken")
                 .header("User-Agent", "ForkWave-Android")
-                .patch(content.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .patch(content.toRequestBody("application/json; charset=UTF-8".toMediaType()))
                 .build()
-            httpClient.newCall(update).execute().use { response ->
-                if (response.isSuccessful) return currentFileId
-                if (response.code != 404) {
-                    if (response.code == 401) throw DriveAuthorizationRequiredException("Google Drive authorization expired. Reconnect your account.")
-                    throw IOException("Google Drive update failed (HTTP ${response.code}).")
-                }
+            try {
+                execute(update).use { return fileId }
+            } catch (_: DriveFileMissingException) {
+                prefs.edit().remove("drive_file_id").apply()
             }
-            prefs.edit().remove("drive_file_id").apply()
         }
 
-        val boundary = "forkwave_${UUID.randomUUID().toString().replace("-", "")}"
         val metadata = JSONObject()
             .put("name", DRIVE_BACKUP_FILE_NAME)
             .put("mimeType", "application/json")
+            .put("parents", JSONArray().put("appDataFolder"))
             .put("description", "Automatic settings and library backup created by ForkWave.")
             .toString()
-        val multipart = buildString {
-            append("--").append(boundary).append("\r\n")
-            append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
-            append(metadata).append("\r\n")
-            append("--").append(boundary).append("\r\n")
-            append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
-            append(content).append("\r\n")
-            append("--").append(boundary).append("--\r\n")
-        }
+            .toRequestBody("application/json; charset=UTF-8".toMediaType())
+        val body = MultipartBody.Builder()
+            .setType("multipart/related".toMediaType())
+            .addPart(metadata)
+            .addPart(content.toRequestBody("application/json; charset=UTF-8".toMediaType()))
+            .build()
+        val createUrl = "https://www.googleapis.com/upload/drive/v3/files".toHttpUrl().newBuilder()
+            .addQueryParameter("uploadType", "multipart")
+            .addQueryParameter("fields", "id,name,modifiedTime,size")
+            .build()
         val create = Request.Builder()
-            .url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id")
+            .url(createUrl)
             .header("Authorization", "Bearer $accessToken")
             .header("User-Agent", "ForkWave-Android")
-            .post(multipart.toRequestBody("multipart/related; boundary=$boundary".toMediaType()))
+            .post(body)
             .build()
-        httpClient.newCall(create).execute().use { response ->
-            if (!response.isSuccessful) {
-                if (response.code == 401) throw DriveAuthorizationRequiredException("Google Drive authorization expired. Reconnect your account.")
-                throw IOException("Google Drive upload failed (HTTP ${response.code}).")
-            }
+        execute(create).use { response ->
             val id = JSONObject(response.body?.string().orEmpty()).optString("id")
             if (id.isBlank()) throw IOException("Google Drive did not return a backup file ID.")
             return id
+        }
+    }
+
+    private fun execute(request: Request): okhttp3.Response {
+        val response = httpClient.newCall(request).execute()
+        if (response.isSuccessful) return response
+        response.use {
+            when (it.code) {
+                401 -> throw DriveUnauthorizedException()
+                404 -> throw DriveFileMissingException()
+                in 500..599 -> throw IOException("Google Drive is having trouble (HTTP ${it.code}).")
+                else -> {
+                    val message = runCatching {
+                        JSONObject(it.body?.string().orEmpty())
+                            .optJSONObject("error")?.optString("message")
+                    }.getOrNull()?.takeIf { it.isNotBlank() }
+                    throw DriveHttpException(it.code, message ?: "Google Drive said no (HTTP ${it.code}).")
+                }
+            }
+        }
+    }
+
+    private suspend fun revokeDriveAccess(email: String) {
+        runCatching {
+            val token = authorizeAccount(email)
+            val request = Request.Builder()
+                .url("https://oauth2.googleapis.com/revoke")
+                .post(FormBody.Builder().add("token", token).build())
+                .build()
+            httpClient.newCall(request).execute().close()
+            GoogleAuthUtil.clearToken(context, token)
         }
     }
 }
