@@ -326,7 +326,14 @@ class DriveAutoBackupManager @Inject constructor(
         // Drive limits simple and multipart uploads to 5 MB. Larger settings/playlists
         // backups use a resumable session, which is more reliable on mobile networks.
         if (bytes.size > 5 * 1024 * 1024) {
-            return uploadResumable(accessToken, bytes, metadata, fileId)
+            return try {
+                uploadResumable(accessToken, bytes, metadata, fileId)
+            } catch (_: DriveFileMissingException) {
+                // The cached file was deleted from Drive after the last run. Start a
+                // new resumable create rather than leaving future backups permanently broken.
+                prefs.edit().remove("drive_file_id").apply()
+                uploadResumable(accessToken, bytes, metadata, null)
+            }
         }
 
         if (!fileId.isNullOrBlank()) {
