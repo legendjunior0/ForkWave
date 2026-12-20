@@ -1385,8 +1385,8 @@ class SettingsViewModel @Inject constructor(
                     generateRepository.invalidateRecommendationExclusionCache()
                     discoverRepository.reset()
                     refreshRecommendationExclusionCount()
-                    // A Drive backup lives in appDataFolder. Link it to this install
-                    // only after the user confirms and the restore actually succeeds.
+                    // Link the selected folder's existing backup to this install only after
+                    // the user confirms and the restore actually succeeds.
                     if (pending.pendingRestoreUri == null) {
                         runCatching { driveAutoBackupManager.linkExistingBackupAfterRestore() }
                             .onFailure { error ->
