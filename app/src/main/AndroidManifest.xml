@@ -6,6 +6,8 @@
         tools:overrideLibrary="com.decent.usbaudio" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- User-selected Drive destination: list Google accounts already on-device. -->
+    <uses-permission android:name="android.permission.GET_ACCOUNTS" />
     <!-- In-app updates install the GitHub release APK through PackageInstaller. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
