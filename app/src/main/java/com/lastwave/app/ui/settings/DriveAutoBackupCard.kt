@@ -102,7 +102,7 @@ internal fun DriveAutoBackupCard(
                     )
                 }
                 Button(onClick = onSelectAccount, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.Google, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text("Choose Google account")
                 }
@@ -112,7 +112,7 @@ internal fun DriveAutoBackupCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Google,
+                        imageVector = Icons.Rounded.AccountCircle,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                     )
