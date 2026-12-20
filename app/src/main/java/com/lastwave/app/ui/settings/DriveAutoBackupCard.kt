@@ -40,7 +40,7 @@ import java.util.Date
 @Composable
 internal fun DriveAutoBackupCard(
     state: DriveAutoBackupState,
-    onSelectAccount: () -> Unit,
+    onSelectFolder: () -> Unit,
     onDisconnect: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onFrequencyChange: (DriveBackupFrequency) -> Unit,
@@ -77,7 +77,7 @@ internal fun DriveAutoBackupCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "Keep your ForkWave settings and library backup in Drive's private app-data folder.",
+                        text = "Choose a Google Drive folder for your ForkWave backup.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -86,7 +86,7 @@ internal fun DriveAutoBackupCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            if (state.accountEmail.isNullOrBlank()) {
+            if (state.folderName.isNullOrBlank()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -97,7 +97,7 @@ internal fun DriveAutoBackupCard(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "No Google account selected",
+                        text = "No backup folder selected",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
@@ -106,7 +106,7 @@ internal fun DriveAutoBackupCard(
                 Button(onClick = onSelectAccount, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text("Choose Google account")
+                    Text("Choose Google Drive folder")
                 }
             } else {
                 Row(
@@ -120,11 +120,11 @@ internal fun DriveAutoBackupCard(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = state.accountName?.takeIf { it.isNotBlank() } ?: "Google account",
+                            text = state.folderName?.takeIf { it.isNotBlank() } ?: "Google Drive folder",
                             style = MaterialTheme.typography.labelLarge,
                         )
                         Text(
-                            text = state.accountEmail.orEmpty(),
+                            text = "Google Drive · ${state.folderName.orEmpty()}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -196,7 +196,7 @@ internal fun DriveAutoBackupCard(
                     modifier = Modifier.align(Alignment.End),
                     enabled = !state.isRunning,
                 ) {
-                    Text("Disconnect Google account")
+                    Text("Disconnect backup folder")
                 }
 
                 state.lastBackupAt?.let { timestamp ->
@@ -226,7 +226,7 @@ internal fun DriveAutoBackupCard(
             }
 
             Text(
-                text = "Uploads the exact JSON file created by Backup & Restore to ForkWave's private Drive app-data folder. Use Restore to recover it inside ForkWave; the file is hidden from My Drive. Back up now replaces the existing copy, while scheduled backups avoid overwriting an existing remote backup until this device has linked to it. Downloaded audio is not uploaded.",
+                text = "Uses Android's folder picker to select a Google Drive account and destination folder. Saves the exact JSON file created by Backup & Restore, then updates that one file on later runs. Restore brings it back through ForkWave's normal confirmation screen. Downloaded audio is not uploaded.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
