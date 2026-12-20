@@ -75,7 +75,7 @@ internal fun DriveAutoBackupCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "Keep your ForkWave settings and library backup in Drive.",
+                        text = "Keep your ForkWave settings and library backup in Drive's private app-data folder.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -211,7 +211,7 @@ internal fun DriveAutoBackupCard(
             }
 
             Text(
-                text = "Uploads the same JSON file as Backup & Restore. The backup replaces the previous ForkWave auto-backup file; downloaded audio is not uploaded.",
+                text = "Uploads the exact JSON file created by Backup & Restore to ForkWave's private Drive app-data folder. The single backup is replaced on each run; it is not shown in My Drive and downloaded audio is not uploaded.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
