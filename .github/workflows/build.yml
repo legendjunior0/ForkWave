@@ -151,19 +151,21 @@ jobs:
           path: final_apk/*.apk
           if-no-files-found: error
 
-      - name: Publish APK to public GitHub Release
+      - name: Publish stable public APK download
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.prep_apk.outputs.version }}
         run: |
-          TAG="v${VERSION}"
-          FILES=(final_apk/*.apk)
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${FILES[@]}" --clobber
+          APK="$(find final_apk -maxdepth 1 -type f -name '*.apk' ! -name 'ForkWave.apk' -print -quit)"
+          test -n "$APK"
+          cp "$APK" final_apk/ForkWave.apk
+          NOTES="Latest public ForkWave build. This stable download is replaced automatically after each successful build on main.\n\nPackage: legendjunior.forkwave\n\nSigning: this CI build uses a temporary signing key unless a permanent key is configured. It cannot update an installation signed with a different key."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest --title "ForkWave Latest" --notes "$NOTES"
+            gh release upload latest final_apk/ForkWave.apk --clobber
           else
-            gh release create "$TAG" "${FILES[@]}" \
+            gh release create latest final_apk/ForkWave.apk \
               --target "$GITHUB_SHA" \
-              --title "ForkWave ${VERSION}" \
-              --notes "ForkWave build based on the latest merged LastWave upstream. Package: legendjunior.forkwave.\n\nNote: this CI build uses a temporary signing key unless a permanent release key is configured. It cannot update installations signed with a different key."
+              --title "ForkWave Latest" \
+              --notes "$NOTES"
           fi
