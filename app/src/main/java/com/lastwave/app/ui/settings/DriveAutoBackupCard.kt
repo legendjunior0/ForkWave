@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -205,13 +204,6 @@ internal fun DriveAutoBackupCard(
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(if (state.isRunning) "Backing up…" else "Back up now")
-                }
-                if (!state.accountEmail.isNullOrBlank()) {
-                    TextButton(onClick = {
-                        viewModel.setError("To change accounts, tap Change above.")
-                    }) {
-                        Text(" ")
-                    }
                 }
             }
         }
