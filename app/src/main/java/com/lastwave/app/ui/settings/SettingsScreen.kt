@@ -1,6 +1,12 @@
 package com.lastwave.app.ui.settings
 
 import androidx.compose.material3.HorizontalDivider
+import android.app.Activity
+import androidx.activity.result.IntentSenderRequest
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
+import com.lastwave.app.data.backup.DriveBackupFrequency
 import com.lastwave.app.data.scrobbler.ExtraService
 import com.lastwave.app.data.local.SeekbarStyle
 
@@ -533,6 +539,7 @@ fun SettingsScreen(
     val internalDirectAvailability by viewModel.internalDirectAvailability.collectAsStateWithLifecycle()
     val loudness by viewModel.loudness.collectAsStateWithLifecycle()
     val updateInfo by viewModel.updateInfo.collectAsStateWithLifecycle()
+    val driveBackupState by viewModel.driveAutoBackupState.collectAsStateWithLifecycle()
     val discordPresenceEnabled by viewModel.discordPresenceEnabled.collectAsStateWithLifecycle()
     val discordShowWhenPaused by viewModel.discordShowWhenPaused.collectAsStateWithLifecycle()
     val isLastFmConnected by viewModel.isLastFmConnected.collectAsStateWithLifecycle()
@@ -629,6 +636,57 @@ fun SettingsScreen(
     // back to later — unlike a silent write into app-private storage.
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) viewModel.exportBackup(uri, appVersionName(context))
+    }
+
+    val driveAuthorizationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            runCatching {
+                Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data!!)
+            }.onSuccess(viewModel::completeDriveAccountSelection)
+                .onFailure { error ->
+                    viewModel.showToast("Google Drive authorization failed: ${error.localizedMessage ?: error.message}")
+                }
+        } else if (result.resultCode != Activity.RESULT_CANCELED) {
+            viewModel.showToast("Google Drive account selection was not completed.")
+        }
+    }
+
+    val selectDriveAccount: () -> Unit = {
+        val authorizationRequest = AuthorizationRequest.builder()
+            .setRequestedScopes(
+                listOf(
+                    Scope("https://www.googleapis.com/auth/drive.file"),
+                    Scope("email"),
+                    Scope("profile"),
+                ),
+            )
+            .setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
+            .build()
+        Identity.getAuthorizationClient(context)
+            .authorize(authorizationRequest)
+            .addOnSuccessListener { authorization ->
+                if (authorization.hasResolution()) {
+                    val pendingIntent = authorization.pendingIntent
+                    if (pendingIntent == null) {
+                        viewModel.showToast("Google did not provide an account-selection screen.")
+                    } else {
+                        runCatching {
+                            driveAuthorizationLauncher.launch(
+                                IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+                            )
+                        }.onFailure { error ->
+                            viewModel.showToast("Could not open Google account selection: ${error.localizedMessage ?: error.message}")
+                        }
+                    }
+                } else {
+                    viewModel.completeDriveAccountSelection(authorization)
+                }
+            }
+            .addOnFailureListener { error ->
+                viewModel.showToast("Google Drive authorization failed: ${error.localizedMessage ?: error.message}")
+            }
     }
 
     CompositionLocalProvider(
@@ -2711,6 +2769,17 @@ fun SettingsScreen(
                     }
                 }
             }
+
+                        item {
+                            DriveAutoBackupCard(
+                                state = driveBackupState,
+                                onSelectAccount = selectDriveAccount,
+                                onDisconnect = viewModel::disconnectDriveBackupAccount,
+                                onEnabledChange = viewModel::setDriveAutoBackupEnabled,
+                                onFrequencyChange = viewModel::setDriveBackupFrequency,
+                                onBackupNow = viewModel::backupToDriveNow,
+                            )
+                        }
 
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
