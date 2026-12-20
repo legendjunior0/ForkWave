@@ -54,6 +54,11 @@ class DriveAutoBackupManager @Inject constructor(
      * No Google OAuth client or API key is embedded in the APK.
      */
     fun setDriveFolder(uri: Uri): Boolean {
+        // Require the Google Drive DocumentsProvider; do not silently back up
+        // to local storage or a different cloud account selected in DocumentsUI.
+        val authority = uri.authority.orEmpty()
+        if (authority !in GOOGLE_DRIVE_AUTHORITIES) return false
+
         return try {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             context.contentResolver.takePersistableUriPermission(uri, flags)
@@ -164,6 +169,10 @@ class DriveAutoBackupManager @Inject constructor(
         internal const val PERIODIC_WORK_NAME = "forkwave_drive_auto_backup_periodic"
         internal const val MANUAL_WORK_NAME = "forkwave_drive_auto_backup_manual"
         internal const val BACKUP_FILE_NAME = "ForkWave-auto-backup.json"
+        private val GOOGLE_DRIVE_AUTHORITIES = setOf(
+            "com.google.android.apps.docs.storage",
+            "com.google.android.apps.docs.storage.legacy",
+        )
 
         internal const val KEY_ENABLED = "enabled"
         internal const val KEY_FOLDER_URI = "folder_uri"
