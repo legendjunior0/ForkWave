@@ -48,8 +48,8 @@ jobs:
           python3 - "$FORKWAVE_BASE" <<'PY' >> "$GITHUB_ENV"
           import re, subprocess, sys
           gradle = subprocess.check_output(["git", "show", f"{sys.argv[1]}:app/build.gradle.kts"], text=True)
-          code = re.search(r"^[[:space:]]*versionCode = (\d+)", gradle, re.M)
-          name = re.search(r'^[[:space:]]*versionName = "([^"]+)"', gradle, re.M)
+          code = re.search(r"^\s*versionCode\s*=\s*(\d+)", gradle, re.M)
+          name = re.search(r'^\s*versionName\s*=\s*"([^"]+)"', gradle, re.M)
           if not code or not name:
               raise SystemExit("Could not read the existing ForkWave version")
           print(f"FORKWAVE_BASE_VERSION_CODE={code.group(1)}")
@@ -129,6 +129,31 @@ jobs:
                   f"Could not safely reapply ForkWave identity/version: "
                   f"matches={(id_count, code_count, name_count)}"
               )
+          # Keep ForkWave's Google Drive document-provider dependency even
+          # when an upstream app/build.gradle.kts conflict is resolved with theirs.
+          documentfile_dependency = '    implementation("androidx.documentfile:documentfile:1.1.0")'
+          if documentfile_dependency not in source:
+              dependency_anchor = "dependencies {"
+              if dependency_anchor not in source:
+                  raise SystemExit("Could not find Gradle dependencies block for DocumentFile")
+              source = source.replace(dependency_anchor, dependency_anchor + "\n" + documentfile_dependency, 1)
+
+          # The app updater must always query ForkWave releases, never upstream LastWave.
+          updater = Path("app/src/main/java/com/lastwave/app/data/update/AppUpdateManager.kt")
+          if updater.exists():
+              updater_source = updater.read_text()
+              updater_source = updater_source.replace(
+                  "https://api.github.com/repos/Clash-Projects/LastWave-native/releases/latest",
+                  "https://api.github.com/repos/legendjunior0/ForkWave/releases/latest",
+              )
+              updater_source = updater_source.replace(
+                  "https://github.com/Clash-Projects/LastWave-native/releases",
+                  "https://github.com/legendjunior0/ForkWave/releases",
+              )
+              updater_source = updater_source.replace('"LastWave-Android"', '"ForkWave-Android"')
+              updater_source = updater_source.replace('"lastwave_updates"', '"forkwave_updates"')
+              updater.write_text(updater_source)
+
           p.write_text(source)
           print(f"ForkWave application ID preserved; version bumped to {next_name} ({base_code + 1}).")
           PY
