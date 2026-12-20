@@ -458,8 +458,8 @@ dependencies {
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation("com.google.android.gms:play-services-cast-framework:22.3.1")
-    // Google Identity Services AuthorizationClient for selecting and refreshing Drive access.
-    implementation("com.google.android.gms:play-services-auth:22.0.0")
+    // Persisted Android Storage Access Framework folder grants for background backups.
+    implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
