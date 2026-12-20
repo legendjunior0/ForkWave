@@ -49,14 +49,18 @@ jobs:
             conflicts="$(git diff --name-only --diff-filter=U)"
             echo "Merge conflicts:"
             printf '%s\n' "$conflicts"
-            # Resolve only the three known ForkWave/upstream overlaps:
-            # - keep ForkWave CI workflow (it includes the temporary-signer fix)
+            # Resolve expected ForkWave/upstream overlaps:
+            # - restore the complete ForkWave workflow directory after the merge
             # - take upstream Gradle config, then restore ForkWave app ID/version below
             # - keep ForkWave MainShell so account-switch and recommendation-engine actions survive
-            # Any new conflict is intentionally rejected for manual review.
+            # Any unreviewed source-code conflict is intentionally rejected.
             while IFS= read -r file; do
               case "$file" in
-                .github/workflows/build.yml|app/src/main/java/com/lastwave/app/ui/shell/MainShell.kt)
+                .github/workflows/*)
+                  git rm -f -- "$file"
+                  continue
+                  ;;
+                app/src/main/java/com/lastwave/app/ui/shell/MainShell.kt)
                   git checkout --ours -- "$file"
                   ;;
                 app/build.gradle.kts)
