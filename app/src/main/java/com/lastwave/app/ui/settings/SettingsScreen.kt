@@ -533,6 +533,7 @@ fun SettingsScreen(
     val internalDirectAvailability by viewModel.internalDirectAvailability.collectAsStateWithLifecycle()
     val loudness by viewModel.loudness.collectAsStateWithLifecycle()
     val updateInfo by viewModel.updateInfo.collectAsStateWithLifecycle()
+    val driveAutoBackupSettings by viewModel.driveAutoBackupSettings.collectAsStateWithLifecycle()
     val discordPresenceEnabled by viewModel.discordPresenceEnabled.collectAsStateWithLifecycle()
     val discordShowWhenPaused by viewModel.discordShowWhenPaused.collectAsStateWithLifecycle()
     val isLastFmConnected by viewModel.isLastFmConnected.collectAsStateWithLifecycle()
@@ -629,6 +630,16 @@ fun SettingsScreen(
     // back to later — unlike a silent write into app-private storage.
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) viewModel.exportBackup(uri, appVersionName(context))
+    }
+
+    // Android's document provider exposes Google Drive accounts and folders.
+    // Persisted tree access lets WorkManager update the selected folder later.
+    val driveFolderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.setDriveAutoBackupFolder(uri)
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.refreshDriveAutoBackupSettings()
     }
 
     CompositionLocalProvider(
@@ -2713,7 +2724,16 @@ fun SettingsScreen(
             }
 
                         item {
-                            DriveAutoBackupCard()
+                            DriveAutoBackupSection(
+                                settings = driveAutoBackupSettings,
+                                onChooseFolder = {
+                                    runCatching { driveFolderLauncher.launch(null) }
+                                        .onFailure { viewModel.showToast(context.getString(R.string.toast_no_picker)) }
+                                },
+                                onEnabledChange = viewModel::setDriveAutoBackupEnabled,
+                                onFrequencyChange = viewModel::setDriveAutoBackupFrequency,
+                                onBackupNow = viewModel::backupToDriveNow,
+                            )
                         }
 
                         item {
