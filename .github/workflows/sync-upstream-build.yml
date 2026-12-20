@@ -90,8 +90,8 @@ jobs:
           s = p.read_text()
           s, n1 = re.subn(r'applicationId = if \(vivoOrigin\) "com\.tencent\.qqmusic" else "[^"]+"',
                           'applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "legendjunior.forkwave"', s, count=1)
-          s, n2 = re.subn(r'versionCode = \d+', 'versionCode = 42', s, count=1)
-          s, n3 = re.subn(r'versionName = "[^"]+"', 'versionName = "5.4.0-forkwave"', s, count=1)
+          s, n2 = re.subn(r'versionCode = \d+', 'versionCode = 44', s, count=1)
+          s, n3 = re.subn(r'versionName = "[^"]+"', 'versionName = "5.5.0-forkwave"', s, count=1)
           if (n1, n2, n3) != (1, 1, 1):
               raise SystemExit(f"Could not safely reapply app identity/version: matches={(n1,n2,n3)}")
           p.write_text(s)
@@ -137,7 +137,7 @@ jobs:
           mkdir -p final_apk
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*release*.apk' | head -n1)"
           test -n "$APK"
-          cp "$APK" "final_apk/ForkWave-5.4.0-upstream-main.apk"
+          cp "$APK" "final_apk/ForkWave-5.5.0-upstream-main.apk"
           SDKROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER="$(find "$SDKROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | head -n1)"
           if [ -n "$APKSIGNER" ]; then "$APKSIGNER" verify --print-certs final_apk/*.apk; fi
@@ -146,6 +146,6 @@ jobs:
       - name: Upload ForkWave APK
         uses: actions/upload-artifact@v4
         with:
-          name: ForkWave-5.4.0-upstream-main
+          name: ForkWave-5.5.0-upstream-main
           path: final_apk/*.apk
           if-no-files-found: error
