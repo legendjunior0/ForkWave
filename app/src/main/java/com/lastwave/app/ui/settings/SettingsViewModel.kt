@@ -4,6 +4,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lastwave.app.data.backup.BackupRepository
+import com.lastwave.app.data.backup.DriveAutoBackupManager
+import com.lastwave.app.data.backup.DriveAutoBackupState
+import com.lastwave.app.data.backup.DriveBackupFrequency
 import com.lastwave.app.data.backup.RestoreResult
 import com.lastwave.app.data.generate.GenerateRepository
 import com.lastwave.app.data.local.AccentMode
@@ -113,6 +116,7 @@ class SettingsViewModel @Inject constructor(
     private val generateRepository: GenerateRepository,
     private val discoverRepository: com.lastwave.app.data.discover.DiscoverRepository,
     private val backupRepository: BackupRepository,
+    private val driveAutoBackupManager: DriveAutoBackupManager,
     private val playlistRepository: PlaylistRepository,
     private val musicPlayer: MusicPlayer,
     private val downloadManager: TrackDownloadManager,
@@ -177,6 +181,35 @@ class SettingsViewModel @Inject constructor(
 
     val authState: StateFlow<com.lastwave.app.data.model.AuthState> = authRepository.authState
     val updateInfo = appUpdateManager.updateInfo
+    val driveAutoBackupState: StateFlow<DriveAutoBackupState> = driveAutoBackupManager.state
+
+    fun setDriveAutoBackupEnabled(enabled: Boolean) = driveAutoBackupManager.setEnabled(enabled)
+    fun setDriveBackupFrequency(frequency: DriveBackupFrequency) = driveAutoBackupManager.setFrequency(frequency)
+    fun disconnectDriveBackupAccount() = driveAutoBackupManager.disconnectAccount()
+
+    fun completeDriveAccountSelection(result: com.google.android.gms.auth.api.identity.AuthorizationResult) {
+        viewModelScope.launch {
+            try {
+                driveAutoBackupManager.acceptAccountSelection(result)
+                showToast("Google Drive account connected")
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                showToast("Google Drive connection failed: ${error.localizedMessage ?: error.message ?: "Unknown error"}")
+            }
+        }
+    }
+
+    fun backupToDriveNow() {
+        viewModelScope.launch {
+            try {
+                driveAutoBackupManager.performBackup()
+                showToast("ForkWave backup uploaded to Google Drive")
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                showToast("Google Drive backup failed: ${error.localizedMessage ?: error.message ?: "Unknown error"}")
+            }
+        }
+    }
 
     fun checkForUpdates() = appUpdateManager.checkForUpdate(isSilent = false)
     fun openUpdate(context: android.content.Context) = appUpdateManager.openUpdate(context)
