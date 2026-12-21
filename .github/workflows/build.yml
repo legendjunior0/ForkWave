@@ -125,7 +125,7 @@ jobs:
         id: prep_apk
         run: |
           mkdir -p final_apk
-          VERSION=$(grep 'versionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION=$(grep 'val forkWaveVersionName = ' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
           if [ -z "$VERSION" ]; then
             VERSION="5.0.0"
           fi
