@@ -534,8 +534,6 @@ fun SettingsScreen(
     val loudness by viewModel.loudness.collectAsStateWithLifecycle()
     val updateInfo by viewModel.updateInfo.collectAsStateWithLifecycle()
     val driveAutoBackupSettings by viewModel.driveAutoBackupSettings.collectAsStateWithLifecycle()
-    var driveGoogleAccounts by remember { mutableStateOf(emptyList<String>()) }
-    var showDriveAccountPicker by remember { mutableStateOf(false) }
     val discordPresenceEnabled by viewModel.discordPresenceEnabled.collectAsStateWithLifecycle()
     val discordShowWhenPaused by viewModel.discordShowWhenPaused.collectAsStateWithLifecycle()
     val isLastFmConnected by viewModel.isLastFmConnected.collectAsStateWithLifecycle()
@@ -638,19 +636,6 @@ fun SettingsScreen(
     // Persisted tree access lets WorkManager update the selected folder later.
     val driveFolderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) viewModel.setDriveAutoBackupFolder(uri)
-    }
-
-    // Show only Google accounts Android has made visible to ForkWave. This
-    // local selector has no Add account action and does not request access to
-    // unrelated account data.
-    val requestDriveAccountSelection = {
-        driveGoogleAccounts = viewModel.availableDriveAccounts()
-        showDriveAccountPicker = true
-    }
-
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        viewModel.refreshDriveAutoBackupSettings()
-        driveGoogleAccounts = viewModel.availableDriveAccounts()
     }
 
     CompositionLocalProvider(
@@ -2737,14 +2722,6 @@ fun SettingsScreen(
                         item {
                             DriveAutoBackupSection(
                                 settings = driveAutoBackupSettings,
-                                availableAccounts = driveGoogleAccounts,
-                                showAccountPicker = showDriveAccountPicker,
-                                onSwitchAccount = requestDriveAccountSelection,
-                                onDismissAccountPicker = { showDriveAccountPicker = false },
-                                onSelectAccount = { account ->
-                                    viewModel.setDriveAutoBackupAccount(account)
-                                    showDriveAccountPicker = false
-                                },
                                 onChooseFolder = {
                                     runCatching { driveFolderLauncher.launch(null) }
                                         .onFailure { viewModel.showToast(context.getString(R.string.toast_no_picker)) }
