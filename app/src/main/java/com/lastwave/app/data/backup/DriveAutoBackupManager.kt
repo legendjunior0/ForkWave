@@ -134,7 +134,7 @@ class DriveAutoBackupManager @Inject constructor(
         }.getOrDefault(DriveBackupFrequency.DAILY)
         return DriveAutoBackupSettings(
             enabled = preferences.getBoolean(KEY_ENABLED, false),
-                folderUri = preferences.getString(KEY_FOLDER_URI, null),
+            folderUri = preferences.getString(KEY_FOLDER_URI, null),
             folderName = preferences.getString(KEY_FOLDER_NAME, null),
             frequency = frequency,
             lastBackupAt = preferences.getLong(KEY_LAST_BACKUP_AT, 0L),
