@@ -638,6 +638,10 @@ fun SettingsScreen(
         if (uri != null) viewModel.setDriveAutoBackupFolder(uri)
     }
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.refreshDriveAutoBackupSettings()
+    }
+
     CompositionLocalProvider(
         LocalSettingDetailViewer provides { activeSettingDetail = it },
     ) {
