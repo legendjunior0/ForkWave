@@ -27,12 +27,20 @@ class DriveAutoBackupWorker(
     appContext: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
+    companion object {
+        const val KEY_MANUAL_REQUEST = "manual_backup_request"
+    }
+
 
     override suspend fun doWork(): Result {
+        val isManualRequest = inputData.getBoolean(KEY_MANUAL_REQUEST, false)
         val preferences = applicationContext.getSharedPreferences(
             DriveAutoBackupManager.PREFERENCES_NAME,
             Context.MODE_PRIVATE,
         )
+        if (!isManualRequest && !preferences.getBoolean(DriveAutoBackupManager.KEY_ENABLED, false)) {
+            return Result.success()
+        }
         val treeUriText = preferences.getString(DriveAutoBackupManager.KEY_FOLDER_URI, null)
             ?: return Result.failure()
         val entryPoint = EntryPointAccessors.fromApplication(
@@ -45,7 +53,9 @@ class DriveAutoBackupWorker(
             val treeUri = Uri.parse(treeUriText)
             val root = DocumentFile.fromTreeUri(applicationContext, treeUri)
                 ?: throw IOException("Google Drive folder is no longer available")
-            if (!root.canWrite()) throw SecurityException("ForkWave no longer has write access to the selected Drive folder")
+            if (!root.isDirectory || !root.canWrite()) {
+                throw SecurityException("ForkWave no longer has write access to the selected Drive folder")
+            }
 
             val packageInfo = applicationContext.packageManager.getPackageInfo(applicationContext.packageName, 0)
             val versionName = packageInfo.versionName ?: "unknown"
