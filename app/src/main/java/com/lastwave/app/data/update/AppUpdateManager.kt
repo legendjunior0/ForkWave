@@ -127,11 +127,9 @@ class AppUpdateManager @Inject constructor(
             }
             try {
                 val isBetaBuild = BuildConfig.VERSION_NAME.endsWith("-beta", ignoreCase = true)
-                val releasesEndpoint = if (isBetaBuild) {
-                    "https://api.github.com/repos/legendjunior0/ForkWave/releases?per_page=50"
-                } else {
-                    "https://api.github.com/repos/legendjunior0/ForkWave/releases/latest"
-                }
+                // Read the release list so stable builds can explicitly ignore
+                // custom fork tags (e.g. v5.5.4-forkwave and beta prereleases).
+                val releasesEndpoint = "https://api.github.com/repos/legendjunior0/ForkWave/releases?per_page=50"
                 val request = Request.Builder()
                     .url(releasesEndpoint)
                     .header("Accept", "application/vnd.github.v3+json")
@@ -154,18 +152,19 @@ class AppUpdateManager @Inject constructor(
                 }
 
                 val body = response.body?.string().orEmpty()
-                val json = if (isBetaBuild) {
-                    val releases = JSONArray(body)
-                    (0 until releases.length())
-                        .mapNotNull { releases.optJSONObject(it) }
-                        .filter { release ->
-                            release.optBoolean("prerelease") &&
-                                release.optString("tag_name").endsWith("-beta", ignoreCase = true)
+                val releases = JSONArray(body)
+                val stableTagPattern = Regex("""^v?\d+\.\d+\.\d+$""")
+                val json = (0 until releases.length())
+                    .mapNotNull { releases.optJSONObject(it) }
+                    .filter { release ->
+                        val tag = release.optString("tag_name")
+                        if (isBetaBuild) {
+                            release.optBoolean("prerelease") && tag.endsWith("-beta", ignoreCase = true)
+                        } else {
+                            !release.optBoolean("prerelease") && stableTagPattern.matches(tag)
                         }
-                        .maxByOrNull { it.optString("published_at") }
-                } else {
-                    JSONObject(body)
-                }
+                    }
+                    .maxByOrNull { it.optString("published_at") }
                 if (json == null) {
                     val currentVersion = getCurrentVersion()
                     _updateInfo.update {
@@ -178,7 +177,10 @@ class AppUpdateManager @Inject constructor(
                             downloadUrl = null,
                             downloadFileName = null,
                             downloadDigest = null,
-                            message = if (!isSilent) "No ForkWave beta builds are currently published." else null,
+                            message = if (!isSilent) {
+                                if (isBetaBuild) "No ForkWave beta builds are currently published."
+                                else "No upstream-synced stable ForkWave release is currently published."
+                            } else null,
                         )
                     }
                     return@launch
