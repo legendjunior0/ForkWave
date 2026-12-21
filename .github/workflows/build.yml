@@ -167,6 +167,27 @@ jobs:
           path: final_apk/*.apk
           if-no-files-found: error
 
+      - name: Publish beta prerelease
+        if: startsWith(github.ref, 'refs/heads/feature/') && endsWith(env.APP_VERSION, '-beta')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="v${APP_VERSION}"
+          APK="$(find final_apk -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          NOTES="ForkWave beta v${APP_VERSION}. Custom build; not an upstream stable release. Package: legendjunior.forkwave."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "ForkWave ${APP_VERSION} (Beta)" --notes "$NOTES" --prerelease
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --target "$GITHUB_SHA" \
+              --title "ForkWave ${APP_VERSION} (Beta)" \
+              --notes "$NOTES" \
+              --prerelease
+          fi
+
       - name: Publish stable public APK download
         if: github.event_name == 'workflow_dispatch' && inputs.publish_stable && github.ref == 'refs/heads/main'
         env:
