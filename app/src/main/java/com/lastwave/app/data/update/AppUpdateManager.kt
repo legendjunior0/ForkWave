@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
@@ -125,8 +126,14 @@ class AppUpdateManager @Inject constructor(
                 )
             }
             try {
+                val isBetaBuild = BuildConfig.VERSION_NAME.endsWith("-beta", ignoreCase = true)
+                val releasesEndpoint = if (isBetaBuild) {
+                    "https://api.github.com/repos/legendjunior0/ForkWave/releases?per_page=50"
+                } else {
+                    "https://api.github.com/repos/legendjunior0/ForkWave/releases/latest"
+                }
                 val request = Request.Builder()
-                    .url("https://api.github.com/repos/legendjunior0/ForkWave/releases/latest")
+                    .url(releasesEndpoint)
                     .header("Accept", "application/vnd.github.v3+json")
                     .header("User-Agent", "ForkWave-Android")
                     .build()
@@ -147,7 +154,35 @@ class AppUpdateManager @Inject constructor(
                 }
 
                 val body = response.body?.string().orEmpty()
-                val json = JSONObject(body)
+                val json = if (isBetaBuild) {
+                    val releases = JSONArray(body)
+                    (0 until releases.length())
+                        .mapNotNull { releases.optJSONObject(it) }
+                        .filter { release ->
+                            release.optBoolean("prerelease") &&
+                                release.optString("tag_name").endsWith("-beta", ignoreCase = true)
+                        }
+                        .maxByOrNull { it.optString("published_at") }
+                } else {
+                    JSONObject(body)
+                }
+                if (json == null) {
+                    val currentVersion = getCurrentVersion()
+                    _updateInfo.update {
+                        it.copy(
+                            isChecking = false,
+                            isUpdateAvailable = false,
+                            currentVersion = currentVersion,
+                            latestVersion = currentVersion,
+                            releaseUrl = "https://github.com/legendjunior0/ForkWave/releases",
+                            downloadUrl = null,
+                            downloadFileName = null,
+                            downloadDigest = null,
+                            message = if (!isSilent) "No ForkWave beta builds are currently published." else null,
+                        )
+                    }
+                    return@launch
+                }
                 val tagName = json.optString("tag_name", "")
                 val releaseUrl = json.optString("html_url", "https://github.com/legendjunior0/ForkWave/releases")
                 val releaseNotes = json.optString("body", "")
