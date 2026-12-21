@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -13,7 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,11 +25,6 @@ import java.util.Date
 @Composable
 internal fun DriveAutoBackupSection(
     settings: DriveAutoBackupSettings,
-    availableAccounts: List<String>,
-    showAccountPicker: Boolean,
-    onSwitchAccount: () -> Unit,
-    onDismissAccountPicker: () -> Unit,
-    onSelectAccount: (String) -> Unit,
     onChooseFolder: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onFrequencyChange: (DriveBackupFrequency) -> Unit,
@@ -63,31 +56,22 @@ internal fun DriveAutoBackupSection(
             }
 
             Text(
-                settings.selectedAccountName?.let { "Google account: $it" }
-                    ?: "Select a Google account already added to this device.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(
-                onClick = onSwitchAccount,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (settings.selectedAccountName.isNullOrBlank()) "Select Google account" else "Switch Google account")
-            }
-
-            Text(
-                settings.folderName?.let { "Destination folder: $it" }
-                    ?: "Choose a Drive folder for the selected account.",
+                settings.folderName?.let { "Google Drive folder: " + it }
+                    ?: "Choose a Google Drive account and destination folder.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(
                 onClick = onChooseFolder,
-                enabled = !settings.selectedAccountName.isNullOrBlank(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (settings.folderUri.isNullOrBlank()) "Choose Drive folder" else "Change Drive folder")
+                Text(if (settings.folderUri.isNullOrBlank()) "Choose Google Drive account & folder" else "Change Google Drive account or folder")
             }
+            Text(
+                "The Google Drive picker lets you choose the account and folder. ForkWave remembers that folder securely using Android's persisted document access.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             Text("Backup frequency", style = MaterialTheme.typography.labelLarge)
             Row(
@@ -113,62 +97,23 @@ internal fun DriveAutoBackupSection(
 
             if (settings.lastBackupAt > 0L) {
                 Text(
-                    "Last backup: ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(settings.lastBackupAt))}",
+                    "Last backup: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(settings.lastBackupAt)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             settings.lastError?.let { error ->
                 Text(
-                    "Last backup issue: $error",
+                    "Last backup issue: " + error,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
             }
             Text(
-                "ForkWave updates one file named ${DriveAutoBackupManager.BACKUP_FILE_NAME}. It contains the same settings, playlists, EQ and preference data as the existing Backup & Restore export. Device sign-in sessions are excluded.",
+                "ForkWave updates one file named " + DriveAutoBackupManager.BACKUP_FILE_NAME + ". It uses the existing Backup & Restore JSON format (settings, playlists, EQ and supported preferences); sign-in sessions and downloaded audio are not uploaded. To restore, use the existing Backup & Restore screen and select this file from Google Drive.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-
-    if (showAccountPicker) {
-        AlertDialog(
-            onDismissRequest = onDismissAccountPicker,
-            title = { Text("Choose a Google account") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (availableAccounts.isEmpty()) {
-                        Text(
-                            "No Google accounts are currently visible to ForkWave. Android controls which accounts apps can see. This selector will not add accounts.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    } else {
-                        availableAccounts.forEach { account ->
-                            TextButton(
-                                onClick = { onSelectAccount(account) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = account,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = if (account == settings.selectedAccountName) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onDismissAccountPicker) {
-                    Text("Cancel")
-                }
-            },
-        )
     }
 }
