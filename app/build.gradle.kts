@@ -190,6 +190,33 @@ abstract class PrepareNativeBridgeTask : DefaultTask() {
 
 val androidTv = providers.gradleProperty("androidTv").orNull.toBoolean()
 
+// Version code preserves Android's upgrade ordering across upstream releases
+// and ForkWave beta revisions. A beta suffix x.y.z.N maps above x.y.z, while
+// the next upstream patch (x.y.(z+1)) maps above every beta revision of x.y.z.
+val forkWaveVersionName = "5.5.4.1-beta"
+val forkWaveVersionParts = forkWaveVersionName.substringBefore("-").split(".")
+require(forkWaveVersionParts.size in 3..4 && forkWaveVersionParts.all { it.toIntOrNull() != null }) {
+    "ForkWave versions must be x.y.z for upstream releases or x.y.z.N for custom builds"
+}
+val forkWaveMajor = forkWaveVersionParts[0].toLong()
+val forkWaveMinor = forkWaveVersionParts[1].toLong()
+val forkWavePatch = forkWaveVersionParts[2].toLong()
+val forkWaveRevision = forkWaveVersionParts.getOrNull(3)?.toLong() ?: 0L
+require(forkWaveRevision in 0L..99L) { "ForkWave beta revision must be between 1 and 99" }
+require(
+    forkWaveVersionName.endsWith("-beta", ignoreCase = true) == (forkWaveRevision > 0L)
+) {
+    "Custom four-part versions must use the -beta suffix; upstream versions must be x.y.z"
+}
+val forkWaveVersionCode = (
+    forkWaveMajor * 100_000_000L +
+        forkWaveMinor * 1_000_000L +
+        forkWavePatch * 10_000L +
+        forkWaveRevision * 100L
+    ).also {
+        require(it in 1L..2_100_000_000L) { "Computed Android versionCode is outside the supported range" }
+    }.toInt()
+
 android {
     namespace = "com.lastwave.app"
     compileSdk = 37
@@ -259,8 +286,8 @@ android {
         buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
         minSdk = (project.findProperty("minSdk") as? String)?.toIntOrNull() ?: if (androidTv) 28 else 29
         targetSdk = 35
-        versionCode = 49
-        versionName = "5.5.4.1-beta"
+        versionCode = forkWaveVersionCode
+        versionName = forkWaveVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         (project.findProperty("targetAbis") as? String)?.let { prop ->
