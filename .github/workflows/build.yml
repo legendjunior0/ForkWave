@@ -20,10 +20,14 @@ on:
         description: Build the APK without running regression tests
         type: boolean
         default: false
+      publish_stable:
+        description: Publish a stable release only for an exact upstream-synced x.y.z version
+        type: boolean
+        default: false
 
 jobs:
   build:
-    name: Build Release APK
+    name: Build ForkWave APK
     runs-on: ubuntu-latest
     env:
       # Permanent signing credentials already configured in repository secrets.
@@ -125,13 +129,20 @@ jobs:
           if [ -z "$VERSION" ]; then
             VERSION="5.0.0"
           fi
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
-          echo "Building APK for ForkWave v$VERSION"
-          if [ -f "app/build/outputs/apk/release/app-release-signed.apk" ]; then
-            cp app/build/outputs/apk/release/app-release-signed.apk final_apk/ForkWave-v${VERSION}-release.apk
+          if [[ "$VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+            CHANNEL="release"
           else
-            cp app/build/outputs/apk/release/app-release.apk final_apk/ForkWave-v${VERSION}-release.apk
+            CHANNEL="beta"
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "channel=$CHANNEL" >> $GITHUB_OUTPUT
+          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+          echo "APP_CHANNEL=$CHANNEL" >> $GITHUB_ENV
+          echo "Building ForkWave v$VERSION ($CHANNEL)"
+          if [ -f "app/build/outputs/apk/release/app-release-signed.apk" ]; then
+            cp app/build/outputs/apk/release/app-release-signed.apk "final_apk/ForkWave-v${VERSION}-${CHANNEL}.apk"
+          else
+            cp app/build/outputs/apk/release/app-release.apk "final_apk/ForkWave-v${VERSION}-${CHANNEL}.apk"
           fi
           ls -lh final_apk/
 
@@ -152,15 +163,19 @@ jobs:
       - name: Upload Release APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ForkWave-v${{ steps.prep_apk.outputs.version }}-APK
+          name: ForkWave-v${{ steps.prep_apk.outputs.version }}-${{ steps.prep_apk.outputs.channel }}-APK
           path: final_apk/*.apk
           if-no-files-found: error
 
       - name: Publish stable public APK download
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_stable && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if [[ ! "$APP_VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+            echo "::error::Stable publication requires an exact x.y.z upstream version; this is a beta/custom build."
+            exit 1
+          fi
           APK="$(find final_apk -maxdepth 1 -type f -name '*.apk' ! -name 'ForkWave.apk' -print -quit)"
           test -n "$APK"
           cp "$APK" final_apk/ForkWave.apk
