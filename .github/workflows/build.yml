@@ -1,4 +1,4 @@
-name: Build ForkWave APK
+name: Build LastWave APK
 
 permissions:
   contents: write
@@ -127,9 +127,9 @@ jobs:
           fi
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
-          echo "Building APK for ForkWave v$VERSION"
+          echo "Building APK for LastWave v$VERSION"
           if [ -f "app/build/outputs/apk/release/app-release-signed.apk" ]; then
-            cp app/build/outputs/apk/release/app-release-signed.apk final_apk/ForkWave-v${VERSION}-release.apk
+            cp app/build/outputs/apk/release/app-release-signed.apk final_apk/LastWave-v${VERSION}-release.apk
           else
             cp app/build/outputs/apk/release/app-release.apk final_apk/ForkWave-v${VERSION}-release.apk
           fi
@@ -152,7 +152,7 @@ jobs:
       - name: Upload Release APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ForkWave-v${{ steps.prep_apk.outputs.version }}-APK
+          name: LastWave-v${{ steps.prep_apk.outputs.version }}-APK
           path: final_apk/*.apk
           if-no-files-found: error
 
@@ -161,15 +161,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          APK="$(find final_apk -maxdepth 1 -type f -name '*.apk' ! -name 'ForkWave.apk' -print -quit)"
+          APK="$(find final_apk -maxdepth 1 -type f -name '*.apk' ! -name 'LastWave.apk' -print -quit)"
           test -n "$APK"
-          cp "$APK" final_apk/ForkWave.apk
-          NOTES="ForkWave release v${APP_VERSION}. Package: legendjunior.forkwave. Built with the permanent repository-configured signing keystore."
+          cp "$APK" final_apk/LastWave.apk
+          NOTES="LastWave release v${APP_VERSION}. Package: legendjunior.forkwave. Built with the permanent repository-configured signing keystore."
           VERSION_TAG="v${APP_VERSION}"
-          VERSIONED_APK="final_apk/ForkWave-v${APP_VERSION}.apk"
+          VERSIONED_APK="final_apk/LastWave-v${APP_VERSION}.apk"
           cp "$APK" "$VERSIONED_APK"
           if gh release view "$VERSION_TAG" >/dev/null 2>&1; then
-            gh release edit "$VERSION_TAG" --title "ForkWave ${APP_VERSION}" --notes "$NOTES"
+            gh release edit "$VERSION_TAG" --title "LastWave ${APP_VERSION}" --notes "$NOTES"
             gh release upload "$VERSION_TAG" "$VERSIONED_APK" --clobber
           else
             gh release create "$VERSION_TAG" "$VERSIONED_APK" \
@@ -181,14 +181,14 @@ jobs:
           NEW_VERSION="${APP_VERSION%%-*}"
           if gh release view latest >/dev/null 2>&1; then
             CURRENT_NOTES="$(gh release view latest --json body --jq .body)"
-            CURRENT_VERSION="$(printf '%s\n' "$CURRENT_NOTES" | sed -nE 's/^ForkWave release v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -n1)"
+            CURRENT_VERSION="$(printf '%s\n' "$CURRENT_NOTES" | sed -nE 's/^LastWave release v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -n1)"
             CURRENT_VERSION="${CURRENT_VERSION:-0.0.0}"
             WINNER="$(printf '%s\n%s\n' "$CURRENT_VERSION" "$NEW_VERSION" | sort -V | tail -n1)"
             if [ "$WINNER" = "$NEW_VERSION" ]; then
-              gh release edit latest --title "ForkWave Latest" --notes "$NOTES"
+              gh release edit latest --title "LastWave Latest" --notes "$NOTES"
               gh release upload latest final_apk/ForkWave.apk --clobber
             else
-              echo "Keeping newer stable ForkWave version $CURRENT_VERSION; skipping $NEW_VERSION."
+              echo "Keeping newer stable LastWave version $CURRENT_VERSION; skipping $NEW_VERSION."
             fi
           else
             gh release create latest final_apk/ForkWave.apk \
