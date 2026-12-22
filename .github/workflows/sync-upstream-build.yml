@@ -1,4 +1,5 @@
 name: Sync latest LastWave upstream and build ForkWave
+# Manual mainstream sync trigger: pushing this workflow runs the upstream merge/build.
 
 on:
   push:
