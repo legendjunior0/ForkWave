@@ -163,6 +163,8 @@
     <string name="settings_liquid_glass_sub">iOS-style translucent materials across the app</string>
     <string name="settings_md3_nav_bar">Material 3 Navigation Bar</string>
     <string name="settings_md3_nav_bar_sub">Enable modern floating dock navigation instead of classic bottom tabs</string>
+    <string name="settings_liquid_tabs_nav_bar">Liquid Tabs Navigation Bar</string>
+    <string name="settings_liquid_tabs_nav_bar_sub">Floating refractive liquid glass tab bar with a draggable lens</string>
     <string name="settings_hide_nav_tabs">Hide Navigation Tabs</string>
     <string name="settings_hide_nav_tabs_sub">Completely hide navigation tabs and switch between screens using swipe gestures only</string>
     <string name="settings_ui_haptics">Haptic Feedback</string>
@@ -201,7 +203,7 @@
     <string name="settings_studio_clarity_on">Crystal-clear open sound • airy detail • deep clean separation</string>
     <string name="settings_studio_clarity_off">Original unshaped output</string>
     <string name="settings_canvas_enabled">Animated Album Canvas</string>
-    <string name="settings_canvas_enabled_sub">Stream motion artwork loops from Apple Music, Tidal and community</string>
+    <string name="settings_canvas_enabled_sub">Stream motion artwork loops from Apple Music and community</string>
     <string name="settings_canvas_full_bleed">Full Screen Artwork</string>
     <string name="settings_canvas_full_bleed_sub">Full screen edge-to-edge artwork for static and animated tracks</string>
     <string name="settings_canvas_gradient_blur">Gradient blur on canvas</string>

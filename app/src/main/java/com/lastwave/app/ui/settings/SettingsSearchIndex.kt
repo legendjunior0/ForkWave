@@ -717,6 +717,24 @@ object SettingsSearchIndex {
             )
             add(
                 SettingsEntry(
+                    id = "appearance.liquid_tabs_nav_bar",
+                    title = "Liquid Tabs Navigation Bar",
+                    subtitle = "Floating refractive liquid glass tab bar with a draggable lens",
+                    keywords = listOf(
+                        "new nav bar", "new navigation bar", "liquid tabs", "liquid bottom tabs",
+                        "liquid glass nav", "navigation bar", "bottom bar", "nav bar",
+                        "floating tabs", "capsule", "lens", "refractive"
+                    ),
+                    icon = Icons.Rounded.BlurOn,
+                    iconContainer = { MaterialTheme.colorScheme.primaryContainer },
+                    iconTint = { MaterialTheme.colorScheme.onPrimaryContainer },
+                    parentTab = SettingsTab.APPEARANCE,
+                    section = "Appearance",
+                    type = EntryType.TOGGLE,
+                )
+            )
+            add(
+                SettingsEntry(
                     id = "appearance.dynamic_now_playing",
                     title = "Dynamic Now Playing Screen",
                     subtitle = "Adaptive color background on the now playing screen driven by album art",
@@ -1362,9 +1380,9 @@ object SettingsSearchIndex {
                 SettingsEntry(
                     id = "spotify.prefer_canvas",
                     title = "Prefer Spotify Canvas",
-                    subtitle = "Ask Spotify first, before Apple Music, Tidal and community artwork",
+                    subtitle = "Ask Spotify first, before Apple Music and community artwork",
                     keywords = listOf(
-                        "spotify canvas", "prefer", "priority", "first", "apple music", "tidal"
+                        "spotify canvas", "prefer", "priority", "first", "apple music"
                     ),
                     icon = Icons.Rounded.AutoAwesome,
                     iconContainer = { MaterialTheme.colorScheme.primaryContainer },

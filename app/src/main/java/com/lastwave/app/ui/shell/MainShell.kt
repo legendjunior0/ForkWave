@@ -167,6 +167,7 @@ import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.sign
 import com.lastwave.app.ui.theme.LocalIsDarkTheme
 import com.lastwave.app.ui.theme.LocalLiquidGlass
+import com.lastwave.app.ui.theme.LocalLiquidTabsNavBar
 import com.lastwave.app.ui.theme.LocalMd3NavBar
 import com.lastwave.app.ui.theme.LiquidGlassPreset
 import com.lastwave.app.ui.theme.liquidGlassChrome
@@ -176,7 +177,9 @@ import com.lastwave.app.ui.theme.liquidGlassContainerColor
 import com.lastwave.app.ui.theme.LayerBackdrop
 import com.lastwave.app.ui.theme.SquircleShape
 import com.lastwave.app.ui.theme.rememberLayerBackdrop
+import com.lastwave.app.ui.theme.isDeviceGlassCapable
 import com.lastwave.app.ui.theme.isLiquidGlassBackdropSupported
+import com.lastwave.app.ui.theme.layerBackdropCompat
 import com.lastwave.app.ui.theme.liquidGlassSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
@@ -385,7 +388,9 @@ fun MainShell(
 
     val backgroundColor = MaterialTheme.colorScheme.background
     val hideNavTabs = com.lastwave.app.ui.theme.LocalHideNavTabs.current
-    val useLiquidNavigation = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    val liquidTabsNavBar = LocalLiquidTabsNavBar.current
+    val useKyantLiquidTabs = liquidTabsNavBar && !hideNavTabs
+    val useLiquidNavigation = !useKyantLiquidTabs && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         LocalLiquidGlass.current && !hideNavTabs
     val navigationLiquidState = if (useLiquidNavigation) rememberLiquidState() else null
     // Only one renderer records the pager for navigation. The bar is hosted by
@@ -397,6 +402,7 @@ fun MainShell(
         }
     } else null
     val navGlass = isLiquidGlassBackdropSupported()
+    val glassCapable = isDeviceGlassCapable()
     val chromeCollapse = LocalChromeCollapse.current
     // Each tab keeps its own scroll offset: a compact bar carried onto a tab
     // resting at its top would have nothing to scroll back up to expand it.
@@ -424,6 +430,8 @@ fun MainShell(
                     // Kept attached while KeptShell is offscreen to avoid tearing down and
                     // recomposing the entire pager whenever Settings or a sub-route pushes/pops.
                     Modifier.liquefiable(navigationLiquidState).background(backgroundColor)
+                } else if (useKyantLiquidTabs && navigationBackdrop != null && glassCapable) {
+                    Modifier.layerBackdropCompat(navigationBackdrop)
                 } else {
                     Modifier.liquidGlassSource(if (navGlass) navigationBackdrop else null)
                 },
@@ -551,7 +559,14 @@ fun MainShell(
             }
         }
         val currentIsCurrent by androidx.compose.runtime.rememberUpdatedState(isCurrent)
-        androidx.compose.runtime.DisposableEffect(navigationBackdrop, navigationLiquidState, tabs, hideNavTabs, liquidItems) {
+        androidx.compose.runtime.DisposableEffect(
+            navigationBackdrop,
+            navigationLiquidState,
+            tabs,
+            hideNavTabs,
+            useKyantLiquidTabs,
+            liquidItems,
+        ) {
             if (!hideNavTabs) {
                 bottomNavSlot.value = { material3NavigationEnabled ->
                     // Placement follows the current destination so the dock returns
@@ -569,7 +584,17 @@ fun MainShell(
                         val barModifier = Modifier.align(Alignment.BottomCenter).collapsingNavBar(collapseProgress)
                         val pillModifier = Modifier.align(Alignment.BottomStart).collapsedNavPill(collapseProgress)
                         val expand = { collapse?.expand(); Unit }
-                        if (navigationLiquidState != null) {
+                        if (useKyantLiquidTabs && navigationBackdrop != null) {
+                            LiquidBottomTabsBar(
+                                backdrop = navigationBackdrop,
+                                tabs = tabs,
+                                selectedIndex = currentSelectedIndex,
+                                onSelect = currentOnLiquidSelect,
+                                onScrubSelect = currentOnScrubSelect,
+                                modifier = barModifier,
+                            )
+                            LiquidBottomTabsPill(navigationBackdrop, tabs[currentSelectedIndex], expand, pillModifier)
+                        } else if (navigationLiquidState != null) {
                             LiquidNavigationBar(
                                 liquidState = navigationLiquidState,
                                 items = liquidItems,
