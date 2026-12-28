@@ -174,9 +174,16 @@ jobs:
           test_path = Path("app/src/test/java/com/lastwave/app/ui/settings/SettingsClearAllDataTest.kt")
           if test_path.exists():
               test_source = test_path.read_text()
+              marker = "            context = RuntimeEnvironment.getApplication(),"
               if "feedRepository = mockk(relaxed = true)" not in test_source:
-                  test_source, inserted = re.subn(
-                      r'(?m)^([ \\t]*)context = RuntimeEnvironment\\.getApplication\\(\\),
+                  if marker not in test_source:
+                      raise SystemExit("Could not safely add upstream SettingsViewModel test dependencies")
+                  insertion = (
+                      "            feedRepository = mockk(relaxed = true)," + chr(10)
+                      + "            applicationScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined)," + chr(10)
+                      + marker
+                  )
+                  test_source = test_source.replace(marker, insertion, 1)
               test_path.write_text(test_source)
 
           p.write_text(source)
