@@ -573,3 +573,58 @@ internal fun LiquidBottomTabsBar(
         }
     }
 }
+
+/** Matching collapsed glass pill shown beside the docked mini player while scrolling. */
+@Composable
+internal fun LiquidBottomTabsPill(
+    backdrop: Backdrop,
+    tab: MainTab,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalIsDarkTheme.current
+    val isLightTheme = !isDark
+    val glassCapable = isDeviceGlassCapable()
+    val accentColor = MaterialTheme.colorScheme.primary
+    val containerColor = when {
+        !glassCapable -> MaterialTheme.colorScheme.surfaceContainerHigh
+        isLightTheme -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.45f)
+        else -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.50f)
+    }
+
+    Box(
+        modifier = modifier
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { Capsule() },
+                effects = {
+                    if (glassCapable) {
+                        vibrancy()
+                        blur(8f.dp.toPx())
+                        lens(16f.dp.toPx(), 20f.dp.toPx())
+                    }
+                },
+                highlight = {
+                    if (glassCapable) Highlight.Default
+                    else Highlight.Default.copy(alpha = 0.25f)
+                },
+                shadow = {
+                    Shadow(
+                        radius = 18.dp,
+                        color = Color.Black.copy(alpha = if (isLightTheme) 0.12f else 0.42f),
+                    )
+                },
+                onDrawSurface = { drawRect(containerColor) },
+            )
+            .clip(Capsule())
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = tab.icon(selected = true),
+            contentDescription = stringResource(tab.labelRes),
+            tint = accentColor,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
