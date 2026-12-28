@@ -641,3 +641,35 @@ internal fun MainTab.icon(selected: Boolean = true): ImageVector = when (this) {
     MainTab.STATS -> if (selected) Icons.Rounded.Leaderboard else Icons.Rounded.Leaderboard
     MainTab.PLAYLISTS -> if (selected) Icons.AutoMirrored.Rounded.QueueMusic else Icons.AutoMirrored.Rounded.QueueMusic
 }
+
+/** The collapsed dock: one glass circle holding only the active tab's icon. */
+@Composable
+internal fun FloatingNavPill(
+    backdrop: LayerBackdrop?,
+    tab: MainTab,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val liquidGlass = LocalLiquidGlass.current
+    Surface(
+        onClick = onClick,
+        shape = PillShape,
+        color = liquidGlassContainerColor(
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            enabled = liquidGlass,
+            backdrop = backdrop,
+        ),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = if (liquidGlass) 0.dp else 6.dp,
+        shadowElevation = if (liquidGlass) 0.dp else 12.dp,
+        modifier = modifier.liquidGlassChrome(CircleShape, liquidGlass, LiquidGlassPreset.BottomNavigation, backdrop),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = tab.icon(),
+                contentDescription = stringResource(tab.labelRes),
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
