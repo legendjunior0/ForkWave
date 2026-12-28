@@ -27,8 +27,10 @@ import io.mockk.mockk
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -93,6 +95,8 @@ class SettingsClearAllDataTest {
     private val appUpdateManager = mockk<com.lastwave.app.data.update.AppUpdateManager>(relaxed = true)
     private val spotifyPreferences = mockk<com.lastwave.app.data.spotify.SpotifyPreferences>(relaxed = true)
     private val autoMixPreferences = mockk<com.lastwave.app.playback.automix.api.AutoMixPreferences>(relaxed = true)
+    private val feedRepository = mockk<com.lastwave.app.data.feed.FeedRepository>(relaxed = true)
+    private val applicationScope = CoroutineScope(SupervisorJob() + mainDispatcher)
 
     private lateinit var viewModel: SettingsViewModel
     private val order = mutableListOf<String>()
@@ -174,6 +178,8 @@ class SettingsClearAllDataTest {
             phoneWearableBridge = mockk(relaxed = true),
             spotifyPreferences = spotifyPreferences,
             autoMixPreferences = autoMixPreferences,
+            feedRepository = feedRepository,
+            applicationScope = applicationScope,
             context = RuntimeEnvironment.getApplication(),
         )
     }
@@ -181,6 +187,7 @@ class SettingsClearAllDataTest {
     @After
     fun tearDown() {
         if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
+        applicationScope.cancel()
         Dispatchers.resetMain()
         unmockkAll()
     }
