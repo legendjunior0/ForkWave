@@ -268,30 +268,30 @@ jobs:
           cp "$APK" "final_apk/ForkWave-v${VERSION}.apk"
           cp "$APK" final_apk/ForkWave.apk
           NOTES="ForkWave release v${VERSION}. Package: legendjunior.forkwave. Built after syncing upstream LastWave, preserving ForkWave features, and signing with the permanent repository keystore."
-          if gh release view "$VERSION_TAG" >/dev/null 2>&1; then
-            gh release edit "$VERSION_TAG" --title "ForkWave ${VERSION}" --notes "$NOTES"
-            gh release upload "$VERSION_TAG" "final_apk/ForkWave-v${VERSION}.apk" --clobber
+          if gh release view "$VERSION_TAG" --repo legendjunior0/ForkWave >/dev/null 2>&1; then
+            gh release edit "$VERSION_TAG" --repo legendjunior0/ForkWave --title "ForkWave ${VERSION}" --notes "$NOTES"
+            gh release upload "$VERSION_TAG" --repo legendjunior0/ForkWave "final_apk/ForkWave-v${VERSION}.apk" --clobber
           else
-            gh release create "$VERSION_TAG" "final_apk/ForkWave-v${VERSION}.apk" \
+            gh release create "$VERSION_TAG" --repo legendjunior0/ForkWave "final_apk/ForkWave-v${VERSION}.apk" \
               --target "$GITHUB_SHA" \
               --title "ForkWave ${VERSION}" \
               --notes "$NOTES"
           fi
           # Prevent older concurrent sync builds from replacing a newer stable APK.
           NEW_VERSION="${VERSION%%-*}"
-          if gh release view latest >/dev/null 2>&1; then
-            CURRENT_NOTES="$(gh release view latest --json body --jq .body)"
+          if gh release view latest --repo legendjunior0/ForkWave >/dev/null 2>&1; then
+            CURRENT_NOTES="$(gh release view latest --repo legendjunior0/ForkWave --json body --jq .body)"
             CURRENT_VERSION="$(printf '%s\n' "$CURRENT_NOTES" | sed -nE 's/^ForkWave release v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -n1)"
             CURRENT_VERSION="${CURRENT_VERSION:-0.0.0}"
             WINNER="$(printf '%s\n%s\n' "$CURRENT_VERSION" "$NEW_VERSION" | sort -V | tail -n1)"
             if [ "$WINNER" = "$NEW_VERSION" ]; then
-              gh release edit latest --title "ForkWave Latest" --notes "$NOTES"
-              gh release upload latest final_apk/ForkWave.apk --clobber
+              gh release edit latest --repo legendjunior0/ForkWave --title "ForkWave Latest" --notes "$NOTES"
+              gh release upload latest --repo legendjunior0/ForkWave final_apk/ForkWave.apk --clobber
             else
               echo "Keeping newer stable ForkWave version $CURRENT_VERSION; skipping $NEW_VERSION."
             fi
           else
-            gh release create latest final_apk/ForkWave.apk \
+            gh release create latest --repo legendjunior0/ForkWave final_apk/ForkWave.apk \
               --target "$GITHUB_SHA" \
               --title "ForkWave Latest" \
               --notes "$NOTES"
