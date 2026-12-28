@@ -79,6 +79,16 @@ jobs:
                 app/src/main/java/com/lastwave/app/ui/shell/MainShell.kt)
                   git checkout --ours -- "$file"
                   ;;
+                app/src/main/java/com/lastwave/app/data/update/AppUpdateManager.kt)
+                  # Keep upstream's update implementation, including its extracted checks
+                  # and wear-APK filtering. ForkWave endpoints/labels are reapplied below.
+                  git checkout --theirs -- "$file"
+                  ;;
+                app/src/test/java/com/lastwave/app/ui/settings/SettingsClearAllDataTest.kt)
+                  # Keep ForkWave's Drive Auto Backup test wiring; upstream-only constructor
+                  # dependencies are added to the fixture below.
+                  git checkout --ours -- "$file"
+                  ;;
                 app/build.gradle.kts)
                   git checkout --theirs -- "$file"
                   ;;
@@ -153,7 +163,27 @@ jobs:
               )
               updater_source = updater_source.replace('"LastWave-Android"', '"ForkWave-Android"')
               updater_source = updater_source.replace('"lastwave_updates"', '"forkwave_updates"')
+              updater_source = updater_source.replace(
+                  "Allow LastWave to install apps, then tap Update again",
+                  "Allow ForkWave to install apps, then tap Update again",
+              )
               updater.write_text(updater_source)
+
+          # Preserve ForkWave's Drive Auto Backup fixture while adding the two
+          # constructor dependencies introduced by the latest upstream SettingsViewModel.
+          test_path = Path("app/src/test/java/com/lastwave/app/ui/settings/SettingsClearAllDataTest.kt")
+          if test_path.exists():
+              test_source = test_path.read_text()
+              test_anchor = """            autoMixPreferences = autoMixPreferences,
+              context = RuntimeEnvironment.getApplication(),"""
+              test_replacement = """            autoMixPreferences = autoMixPreferences,
+              feedRepository = mockk(relaxed = true),
+              applicationScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined),
+              context = RuntimeEnvironment.getApplication(),"""
+              if test_anchor not in test_source:
+                  raise SystemExit("Could not safely add upstream SettingsViewModel test dependencies")
+              test_source = test_source.replace(test_anchor, test_replacement, 1)
+              test_path.write_text(test_source)
 
           p.write_text(source)
           print(f"ForkWave application ID preserved; version bumped to {next_name} ({base_code + 1}).")
