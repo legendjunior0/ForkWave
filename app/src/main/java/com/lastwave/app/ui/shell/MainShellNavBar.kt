@@ -653,7 +653,7 @@ internal fun FloatingNavPill(
     val liquidGlass = LocalLiquidGlass.current
     Surface(
         onClick = onClick,
-        shape = PillShape,
+        shape = CircleShape,
         color = liquidGlassContainerColor(
             MaterialTheme.colorScheme.surfaceContainerHigh,
             enabled = liquidGlass,
