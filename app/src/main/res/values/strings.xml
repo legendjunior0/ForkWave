@@ -3,18 +3,20 @@
     <string name="app_name" translatable="false">LastWave</string>
     <string name="widget_name">LastWave Player</string>
     <string name="widget_description">Artwork, track details and playback controls for every media app</string>
-    <string name="widget_obsidian_name">LastWave Obsidian Glass</string>
-    <string name="widget_obsidian_description">Frosted obsidian glass player with translucent depth and crystal rim</string>
 
     <!-- Wave home-screen widgets -->
     <string name="wave_widget_strip_name">LastWave Strip · 3×1–4×1</string>
     <string name="wave_widget_strip_description">Full-cover player with like, previous, play, next and shuffle; resize between 3×1 and 4×1</string>
     <string name="wave_widget_glass_name">LastWave Glass · 2×2</string>
-    <string name="wave_widget_glass_description">A fixed square glass player with cover colors, progress and playback controls</string>
+    <string name="wave_widget_glass_description">A glass player with cover colors, progress and playback controls</string>
     <string name="wave_widget_circular_name">LastWave Wave Circular · 2×2</string>
-    <string name="wave_widget_circular_description">A fixed circular cover with a wave ring and previous, play and next controls</string>
+    <string name="wave_widget_circular_description">A circular cover with a wave ring and previous, play and next controls</string>
     <string name="wave_widget_library_name">LastWave Library Grid</string>
     <string name="wave_widget_library_description">Now playing, four recent tracks and quick access; resize between 3×2 and 4×2</string>
+    <string name="wave_widget_lyrics_name">LastWave Karaoke</string>
+    <string name="wave_widget_lyrics_description">Lyrics that light up word by word beside the cover; tap them for the playback controls</string>
+    <string name="wave_widget_lyrics_preview_now">Every light is <font color="#80FFFFFF">singing now</font></string>
+    <string name="wave_widget_lyrics_preview_next">And the city hums along</string>
     <string name="wave_widget_recently_played">Recently played</string>
     <string name="wave_widget_coming_next">Coming next</string>
     <string name="wave_widget_no_up_next">Queue is empty</string>
@@ -135,6 +137,8 @@
     <string name="settings_bold_font_sub">Makes all text thicker, lyrics included</string>
     <string name="settings_collapsing_nav_bar">Collapsing Navigation Bar</string>
     <string name="settings_collapsing_nav_bar_sub">Shrink the bar to a tab icon and dock the mini player beside it while scrolling</string>
+    <string name="settings_predictive_back">Predictive Back Gestures</string>
+    <string name="settings_predictive_back_sub">Slide screens interactively while swiping back; turn off for classic slide transitions</string>
     <string name="settings_section_accent">Accent</string>
     <string name="settings_section_customization">Customization</string>
 
@@ -175,6 +179,8 @@
     <string name="settings_lyrics_settings_sub">Provider, style, sync offset, text size and display</string>
     <string name="settings_now_playing_title">Now Playing</string>
     <string name="settings_now_playing_player_sub">Background, Monet colors, seekbar and canvas</string>
+    <string name="settings_song_video_switch">Song / Video switch</string>
+    <string name="settings_song_video_switch_sub">Show the switch at the top of Now Playing</string>
     <string name="settings_mini_player_timeline">Mini player timeline</string>
     <string name="settings_mini_player_timeline_sub">Show song progress around the mini player pill</string>
     <string name="settings_mini_player_timeline_glass_disabled">Turn off Liquid Glass to use the timeline</string>
@@ -202,6 +208,9 @@
     <string name="settings_studio_clarity">Studio Master Clarity</string>
     <string name="settings_studio_clarity_on">Crystal-clear open sound • airy detail • deep clean separation</string>
     <string name="settings_studio_clarity_off">Original unshaped output</string>
+    <string name="settings_spatialisation">Spatialisation</string>
+    <string name="settings_spatialisation_on">Music opens up around you • voices stay in front</string>
+    <string name="settings_spatialisation_off">Plain stereo • turning this on turns Bit-Perfect off</string>
     <string name="settings_canvas_enabled">Animated Album Canvas</string>
     <string name="settings_canvas_enabled_sub">Stream motion artwork loops from Apple Music and community</string>
     <string name="settings_canvas_full_bleed">Full Screen Artwork</string>
@@ -334,6 +343,10 @@
     <string name="home_section_greeting_sub">Daily greeting and current date</string>
     <string name="home_section_infinite_radio_title">Infinite radio</string>
     <string name="home_section_infinite_radio_sub">Instant radio based on your taste</string>
+    <string name="home_section_chips_title">Genre and mood chips</string>
+    <string name="home_section_chips_sub">The row above the greeting</string>
+    <string name="feed_quick_dial">Quick Dial</string>
+    <string name="home_section_quick_dial_sub">Songs you replay and like</string>
     <string name="home_section_quick_tiles_title">Quick access</string>
     <string name="home_section_quick_tiles_sub">Shortcut tiles</string>
     <string name="home_section_taste_strip_title">My genres</string>
@@ -552,6 +565,7 @@
     <string name="local_sort_added">Added order</string>
     <string name="local_sort_format">Format</string>
     <string name="local_search_hint">Search songs, albums, artists, folders…</string>
+    <string name="local_search_close_cd">Close search</string>
     <string name="local_view_grid_cd">Grid view</string>
     <string name="local_view_list_cd">List view</string>
     <string name="local_autoscan_title">Scan device audio automatically</string>
@@ -700,6 +714,8 @@
     <string name="menu_custom_timer">Custom Timer</string>
     <string name="menu_timer_off">Off</string>
     <string name="menu_timer_minutes">%1$d minutes</string>
+    <string name="menu_timer_end_of_track">End of track</string>
+    <string name="menu_timer_end_of_track_short">End</string>
     <string name="menu_add_queue">Add to queue</string>
     <string name="menu_open_lastfm">Open in Last.fm</string>
     <string name="menu_copy_link">Copy link</string>
@@ -920,6 +936,9 @@
     <string name="search_hint_yt">Search YouTube Music…</string>
     <string name="search_hint_local">Search local songs, albums, artists…</string>
     <string name="search_tab_tracks">Tracks</string>
+    <string name="search_tab_videos">Videos</string>
+    <string name="search_top_video">TOP VIDEO</string>
+    <string name="search_video_error">Could not load videos</string>
     <string name="search_tab_local">Local</string>
     <string name="search_tab_podcasts">Podcasts</string>
     <string name="search_tab_artists">Artists</string>
@@ -951,6 +970,7 @@
     <string name="add_dup_add_missing">Add missing</string>
     <string name="add_create_title">Create playlist</string>
     <string name="add_create_and_add">Create &amp; Add</string>
+    <string name="player_song">Song</string>
     <string name="player_play_pause_cd">Play or pause</string>
     <string name="player_create_cd">Create Playlist</string>
     <string name="player_lyrics_offset_cd">Lyrics sync offset</string>
@@ -1182,6 +1202,9 @@
     <string name="set_translation_language_app">App language</string>
     <string name="set_translation_language_follows">Follows the app language</string>
     <string name="set_translation_language_desc">The language the translate button on the Lyrics screen turns songs into.</string>
+    <string name="set_always_romanize_title">Always romanize lyrics</string>
+    <string name="set_always_romanize_on">Automatically show romanized lyrics when available</string>
+    <string name="set_always_romanize_off">Turn on romanization manually for each song</string>
     <string name="ly_translate_cd">Translate lyrics</string>
     <string name="ly_romanize_cd">Romanize lyrics</string>
     <string name="ly_show_original_cd">Show original lyrics</string>
@@ -1197,6 +1220,8 @@
     <string name="set_excl_count">%1$d songs excluded</string>
     <string name="set_lyrics_wbw">Word-by-word lyrics</string>
     <string name="set_lyrics_wbw_sub">Turn off to use LRCLIB line-by-line lyrics</string>
+    <string name="set_lyrics_estimated_wbw">Estimated word-by-word</string>
+    <string name="set_lyrics_estimated_wbw_sub">Estimate word timing for line-synced lyrics</string>
     <string name="set_lyrics_off">Off</string>
     <string name="set_offset_off">Off • highlight follows the audio exactly</string>
     <string name="set_offset_value">%1$s%2$d ms • + shows lyrics early, − delays them</string>
@@ -1382,6 +1407,69 @@
     <string name="lyshare_color_black">Black</string>
     <string name="lyshare_color_accent">Accent</string>
     <string name="lyshare_color_brand">LastWave Lime</string>
+    <string name="lyshare_max_clip_reached">A clip can be up to 1 minute long</string>
+    <string name="lyshare_kind_card">Card</string>
+    <string name="lyshare_kind_clip">Karaoke clip</string>
+    <string name="lyshare_clip_title">Karaoke clip</string>
+    <string name="lyshare_clip_sound">%1$s with sound</string>
+    <string name="lyshare_clip_silent">%1$s, GIFs have no sound</string>
+    <string name="lyshare_saved_to_movies">Saved to Movies/LastWave</string>
+    <string name="lyshare_clip_failed">Couldn\'t make the clip. Try again, or pick another background.</string>
+    <string name="lyshare_making">%1$d%% · tap to stop</string>
+    <string name="lyshare_format_video">Video</string>
+    <string name="lyshare_format_gif">GIF</string>
+    <string name="lyshare_tab_style">Style</string>
+    <string name="lyshare_tab_backdrop">Background</string>
+    <string name="lyshare_tab_text">Text</string>
+    <string name="lyshare_tab_karaoke">Karaoke</string>
+    <string name="lyshare_tab_more">Layout</string>
+    <string name="lyshare_style_stage">Stage</string>
+    <string name="lyshare_style_player">Player</string>
+    <string name="lyshare_style_vinyl">Vinyl</string>
+    <string name="lyshare_style_poster">Poster</string>
+    <string name="lyshare_style_polaroid">Instant photo</string>
+    <string name="lyshare_style_chat">Chat</string>
+    <string name="lyshare_style_neon">Neon</string>
+    <string name="lyshare_style_film">Film</string>
+    <string name="lyshare_style_quote">Quote</string>
+    <string name="lyshare_style_front_page">Front page</string>
+    <string name="lyshare_style_ticket">Ticket</string>
+    <string name="lyshare_style_receipt">Receipt</string>
+    <string name="lyshare_style_terminal">Terminal</string>
+    <string name="lyshare_shape_story">Story 9:16</string>
+    <string name="lyshare_shape_portrait">Portrait 4:5</string>
+    <string name="lyshare_shape_square">Square 1:1</string>
+    <string name="lyshare_shape_wide">Wide 16:9</string>
+    <string name="lyshare_backdrop_cover">Cover art</string>
+    <string name="lyshare_backdrop_canvas">Canvas</string>
+    <string name="lyshare_backdrop_color">Colour</string>
+    <string name="lyshare_backdrop_photo">Your photo</string>
+    <string name="lyshare_photo_part">Choose part</string>
+    <string name="lyshare_photo_change">Change photo</string>
+    <string name="lyshare_photo_hint">Drag to move, pinch to zoom. What is in the frame becomes the background.</string>
+    <string name="lyshare_photo_zoom">Zoom</string>
+    <string name="lyshare_photo_left">Move left</string>
+    <string name="lyshare_photo_right">Move right</string>
+    <string name="lyshare_photo_failed">Couldn\'t open that photo</string>
+    <string name="lyshare_canvas_none">No canvas for this song</string>
+    <string name="lyshare_canvas_looking">Looking for a canvas…</string>
+    <string name="lyshare_karaoke_fill">Fill</string>
+    <string name="lyshare_karaoke_pop">Pop</string>
+    <string name="lyshare_karaoke_glow">Glow</string>
+    <string name="lyshare_karaoke_marker">Marker</string>
+    <string name="lyshare_karaoke_type">Appear</string>
+    <string name="lyshare_auto">Auto</string>
+    <string name="lyshare_align_start">Left</string>
+    <string name="lyshare_align_center">Centre</string>
+    <string name="lyshare_align_end">Right</string>
+    <string name="lyshare_blur">Blur</string>
+    <string name="lyshare_dim">Dim</string>
+    <string name="lyshare_size">Size</string>
+    <string name="lyshare_show_cover">Cover</string>
+    <string name="lyshare_show_title">Song and artist</string>
+    <string name="lyshare_show_logo">LastWave logo</string>
+    <string name="lyshare_classic_note">Song and Lyrics cards only change their colour. Pick another style for more options.</string>
+    <string name="lyshare_line_timed_note">These lyrics are timed by line, so each line lights up whole.</string>
     <string name="lyshare_accessibility_line_selected">Selected, line %1$d of %2$d</string>
     <string name="lyshare_accessibility_line_unselected">Line %1$d of %2$d</string>
     <!-- Remaining screen strings -->
@@ -1526,6 +1614,7 @@
     <string name="spotify_playlists_section_title">Spotify</string>
     <string name="spotify_liked_songs_title">Liked Songs</string>
     <string name="spotify_liked_songs_sub">Your Spotify likes</string>
+    <string name="player_best_part">Best part</string>
     <string name="recognize_music">Identify music</string>
     <string name="recognize_listening">Listening…</string>
     <string name="recognize_listening_hint">Hold your phone near the music</string>

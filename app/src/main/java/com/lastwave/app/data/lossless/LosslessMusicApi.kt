@@ -84,6 +84,7 @@ private data class TidalCandidateItem(
     val audioQuality: String = "",
     val bitDepth: Int? = null,
     val directStreamUrl: String? = null,
+    val isExplicit: Boolean? = null,
 ) {
     fun isHiResFlagged(): Boolean =
         (bitDepth ?: 0) > 16 ||
@@ -505,6 +506,11 @@ class LosslessMusicApi @Inject constructor(
         private val ATMOS_VERSION_MARKER = Regex(
             """(?i)[\[(]\s*(?:dolby\s+atmos|dolby|atmos|spatial\s+audio|spatial|360(?:\s*reality\s*audio)?|sony\s+360|mpeg-?\s*h)\s*[\])]|\s*[-–—]\s*(?:dolby\s+atmos|dolby|atmos|spatial\s+audio|spatial)\s*$""",
         )
+        private val EXPLICIT_VERSION_MARKER = Regex("""(?i)\bexplicit(?:\s+version)?\b""")
+        private val CLEAN_VERSION_MARKER = Regex("""(?i)[\[(]\s*clean(?:\s+version)?\s*[\])]|\s*[-–—]\s*clean(?:\s+version)?\s*$""")
+        // Exceeds MATCH_SCORE_MARGIN so orderCandidates() won't float a clean hi-res
+        // edition ahead of the explicit master.
+        private const val EXPLICIT_MATCH_BONUS = 150
 
         fun extractCoreTitle(title: String): String {
             return title
@@ -1125,6 +1131,7 @@ class LosslessMusicApi @Inject constructor(
                     audioQuality = track.audioQuality,
                     bitDepth = track.bitDepth,
                     directStreamUrl = track.directStreamUrl,
+                    isExplicit = track.explicitFlag,
                 )
             }
             .mapNotNull { item ->
@@ -1330,10 +1337,14 @@ class LosslessMusicApi @Inject constructor(
                 // Atmos is a property of the STREAM (audioMode flag or spatial
                 // URL), never of the request: a stereo fallback for an Atmos
                 // preference must be labeled (and badged) as what it is.
-                val isStreamAtmos = stream?.isDolbyAtmos == true ||
-                    (stream?.audioMode?.contains("ATMOS", ignoreCase = true) == true) ||
-                    isAtmosCodec(stream?.codec) ||
-                    isAtmosStreamUrl(rawUrl)
+                // The flag often describes the song, not these bytes, so a manifest that names a stereo codec wins.
+                val manifestCodec = manifestCodecOf(rawUrl)?.lowercase().orEmpty()
+                val isStreamAtmos = !manifestCodec.contains("flac") && !manifestCodec.contains("mp4a") && (
+                    stream?.isDolbyAtmos == true ||
+                        (stream?.audioMode?.contains("ATMOS", ignoreCase = true) == true) ||
+                        isAtmosCodec(stream?.codec) ||
+                        isAtmosStreamUrl(rawUrl)
+                    )
 
                 // Atmos isolation: a hi-res/CD/320 request must never come home
                 // as Dolby (the URL check above misses manifests whose
@@ -1348,12 +1359,11 @@ class LosslessMusicApi @Inject constructor(
                 val streamSampleRate = stream?.sampleRate ?: 0.0
                 val rawSampleRate = if (streamSampleRate > 1000.0) streamSampleRate else if (streamSampleRate > 0.0) streamSampleRate * 1000.0 else 44100.0
                 val effectiveSampleRate = manifestSampleRate?.toDouble() ?: rawSampleRate
-                val streamCodec = stream?.codec.orEmpty().lowercase()
+                val streamCodec = manifestCodec.ifBlank { stream?.codec.orEmpty().lowercase() }
                 val isLossyCodec = streamCodec.contains("mp4a") || streamCodec.contains("aac") || streamCodec.contains("mp3") || streamCodec.contains("opus")
                 val rawUrlPath = rawUrl.substringBefore('?').lowercase()
-                val manifestCodec = manifestCodecOf(rawUrl)?.lowercase().orEmpty()
                 val explicitLosslessStream = !isLossyCodec && (
-                    streamCodec.contains("flac") || manifestCodec.contains("flac") ||
+                    streamCodec.contains("flac") ||
                         rawUrlPath.endsWith(".flac") || (stream?.bitDepth ?: candidate.bitDepth ?: 0) > 16 ||
                         effectiveSampleRate > 48_000.0
                     )
@@ -1365,6 +1375,12 @@ class LosslessMusicApi @Inject constructor(
                         stream?.audioQuality.equals("low", ignoreCase = true) ||
                         q == "high" || q == "low"
                     )
+
+                // No Dolby for this song: AAC here must not beat the lossless tiers below.
+                if (wantAtmos && !isStreamAtmos && isLossyStream) {
+                    Log.i(TAG, "resolveFromAddon: candidate $trackId answered atmos with $streamCodec; trying the next candidate")
+                    continue
+                }
 
                 val isHiResFlagged = !isLossyStream && (candidate.isHiResFlagged() ||
                     stream?.quality?.contains("HI_RES", ignoreCase = true) == true ||
@@ -1672,7 +1688,26 @@ class LosslessMusicApi @Inject constructor(
         }
         durationDifference?.let { score += (maxDurationDifference - it) * 5 }
         if (softVersionOnly) score -= SOFT_VERSION_PENALTY
+
+        // Prefer explicit editions by default (and clean only when explicitly requested)
+        // without rejecting the other edition when it is the only one available.
+        val targetExplicit = explicitPreference(title, expectedAlbum.orEmpty(), flag = null)
+        val candidateExplicit = explicitPreference(item.title, item.albumTitle, item.isExplicit)
+        val wantClean = targetExplicit == false
+        if (candidateExplicit != null) {
+            score += if ((candidateExplicit == false) == wantClean) EXPLICIT_MATCH_BONUS else -EXPLICIT_MATCH_BONUS
+        }
         return score
+    }
+
+    private fun explicitPreference(title: String, album: String, flag: Boolean?): Boolean? {
+        if (flag != null) return flag
+        val text = "$title $album"
+        return when {
+            EXPLICIT_VERSION_MARKER.containsMatchIn(text) -> true
+            CLEAN_VERSION_MARKER.containsMatchIn(title) || CLEAN_VERSION_MARKER.containsMatchIn(album) -> false
+            else -> null
+        }
     }
 
     private fun extractLanguages(raw: String): Set<String> {

@@ -246,7 +246,7 @@ android {
     val vivoOrigin = (project.findProperty("vivoOrigin") as? String)?.toBoolean() == true
 
     defaultConfig {
-        applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "legendjunior.forkwave"
+        applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "com.lastwave.app"
         buildConfigField("boolean", "VIVO_ORIGIN", vivoOrigin.toString())
         buildConfigField("boolean", "ANDROID_TV", androidTv.toString())
         // Sentry project per app: the TV build reports to its own project. SENTRY_DSN overrides.
@@ -259,8 +259,8 @@ android {
         buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
         minSdk = (project.findProperty("minSdk") as? String)?.toIntOrNull() ?: if (androidTv) 28 else 29
         targetSdk = 35
-        versionCode = 50
-        versionName = "5.5.6-forkwave"
+        versionCode = 45
+        versionName = "5.5.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         (project.findProperty("targetAbis") as? String)?.let { prop ->
@@ -409,6 +409,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
         prefab = true
     }
     externalNativeBuild {
@@ -437,12 +438,12 @@ android {
     if (androidTv) {
         sourceSets {
             getByName("main") {
-                java.srcDir("src/tv/java")
-                res.srcDir("src/tv/res")
+                java.srcDir("../tv/main/java")
+                res.srcDir("../tv/main/res")
             }
-            getByName("test").java.srcDir("src/testTv/java")
+            getByName("test").java.srcDir("../tv/test/java")
             listOf("debug", "release", "rawRelease").forEach { name ->
-                getByName(name).manifest.srcFile("src/tv/AndroidManifest.xml")
+                getByName(name).manifest.srcFile("../tv/main/AndroidManifest.xml")
             }
         }
     }
@@ -473,7 +474,6 @@ dependencies {
     // scrobbler (MediaScrobbleListenerService) already holds.
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
-    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
 
     // Required even in a Compose-only app: Theme.Material3.DayNight.NoActionBar
@@ -537,6 +537,9 @@ dependencies {
     // Segmented provider-module path: DASH chunk source + CDM decryption.
     // Pinned to the same 1.9.0 line as exoplayer/hls to match 16 KB FFmpeg.
     implementation("androidx.media3:media3-exoplayer-dash:1.9.0")
+    // Karaoke clips: puts the canvas, the drawn lyrics and the song's sound into one video.
+    implementation("androidx.media3:media3-transformer:1.9.0")
+    implementation("androidx.media3:media3-effect:1.9.0")
     // MediaBrowserServiceCompat/MediaSessionCompat bridge used by Android
     // Auto to browse the LastWave library and control the same player.
     implementation("androidx.media:media:1.7.0")
@@ -601,6 +604,8 @@ configurations.all {
 }
 
 tasks.withType<Test> {
+    // SoundMarketTest reads them, so a cached result only holds for the same ones.
+    inputs.property("soundModules", System.getenv("SOUND_MODULES_REVISION").orEmpty())
     systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
     maxHeapSize = "2048m"
     if (System.getenv("CI") != null) {
@@ -646,7 +651,7 @@ sentry {
     includeSourceContext.set(sentryToken != null)
     uploadNativeSymbols.set(sentryToken != null)
     if (androidTv) {
-        additionalSourceDirsForSourceContext.set(setOf("src/tv/java"))
+        additionalSourceDirsForSourceContext.set(setOf("../tv/main/java"))
     }
     autoInstallation { enabled.set(false) }
     tracingInstrumentation {

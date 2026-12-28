@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
@@ -577,6 +578,50 @@ object SettingsSearchIndex {
                     type = EntryType.TOGGLE,
                 )
             )
+            add(
+                SettingsEntry(
+                    id = "audio.spatialisation",
+                    title = "Spatialisation",
+                    subtitle = "Music opens up around you while voices stay in front",
+                    keywords = listOf("spatial", "surround", "3d audio", "8d audio", "wide", "stereo", "headphones", "immersive"),
+                    icon = Icons.Rounded.SurroundSound,
+                    iconContainer = { MaterialTheme.colorScheme.primaryContainer },
+                    iconTint = { MaterialTheme.colorScheme.onPrimaryContainer },
+                    parentTab = SettingsTab.AUDIO,
+                    section = "Output & Loudness",
+                    type = EntryType.TOGGLE,
+                )
+            )
+
+            add(
+                SettingsEntry(
+                    id = "themes.skins",
+                    title = "Themes",
+                    subtitle = "Restyle the app, the player or the lyrics, and keep themes up to date",
+                    keywords = listOf("marketplace", "skins", "custom theme", "skin", "update themes", "update all", "theme version", "restyle"),
+                    icon = Icons.Rounded.Palette,
+                    iconContainer = { MaterialTheme.colorScheme.primaryContainer },
+                    iconTint = { MaterialTheme.colorScheme.onPrimaryContainer },
+                    parentTab = SettingsTab.ROOT,
+                    section = "Marketplace",
+                    type = EntryType.ACTION,
+                )
+            )
+
+            add(
+                SettingsEntry(
+                    id = "sound.modules",
+                    title = "Sound modules",
+                    subtitle = "8D, 3D, lo-fi and more, or add your own",
+                    keywords = listOf("marketplace", "8d audio", "3d audio", "spatial", "softcore", "lofi", "karaoke", "audio effects", "sound plugin", "dj"),
+                    icon = Icons.Rounded.GraphicEq,
+                    iconContainer = { MaterialTheme.colorScheme.secondaryContainer },
+                    iconTint = { MaterialTheme.colorScheme.onSecondaryContainer },
+                    parentTab = SettingsTab.ROOT,
+                    section = "Marketplace",
+                    type = EntryType.ACTION,
+                )
+            )
 
             // ==========================================
             // TAB: APPEARANCE & VISUALS
@@ -968,6 +1013,20 @@ object SettingsSearchIndex {
             )
             add(
                 SettingsEntry(
+                    id = "now_playing.song_video_switch",
+                    title = "Song / Video switch",
+                    subtitle = "Show the switch at the top of Now Playing",
+                    keywords = listOf("song video", "music video", "audio", "hide switch"),
+                    icon = Icons.Rounded.Visibility,
+                    iconContainer = { MaterialTheme.colorScheme.tertiaryContainer },
+                    iconTint = { MaterialTheme.colorScheme.onTertiaryContainer },
+                    parentTab = SettingsTab.NOW_PLAYING,
+                    section = "Controls & Layout",
+                    type = EntryType.TOGGLE,
+                )
+            )
+            add(
+                SettingsEntry(
                     id = "appearance.music_video_full_bleed",
                     title = "Full Screen Music Video",
                     subtitle = "Crop synced videos to fill Now Playing with a soft lower blur",
@@ -1133,6 +1192,23 @@ object SettingsSearchIndex {
                     parentTab = SettingsTab.LYRICS,
                     section = "Lyrics",
                     type = EntryType.ACTION,
+                )
+            )
+            add(
+                SettingsEntry(
+                    id = "appearance.always_romanize_lyrics",
+                    title = "Always Romanize Lyrics",
+                    subtitle = "Automatically show romanized lyrics when available",
+                    keywords = listOf(
+                        "always romanize", "permanent romanization", "romanize lyrics",
+                        "romanization", "romaji", "pinyin", "transliteration", "lyrics"
+                    ),
+                    icon = Icons.Rounded.Language,
+                    iconContainer = { MaterialTheme.colorScheme.primaryContainer },
+                    iconTint = { MaterialTheme.colorScheme.onPrimaryContainer },
+                    parentTab = SettingsTab.LYRICS,
+                    section = "Lyrics",
+                    type = EntryType.TOGGLE,
                 )
             )
             add(

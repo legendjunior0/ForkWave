@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import com.lastwave.app.BuildConfig
+import com.lastwave.core.update.ReleaseChecks
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -73,7 +73,7 @@ class AppUpdateManager @Inject constructor(
     private val okHttpClient: OkHttpClient,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefs = context.getSharedPreferences("forkwave_updates", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("lastwave_updates", Context.MODE_PRIVATE)
 
     private val _updateInfo = MutableStateFlow(
         UpdateInfo(
@@ -126,9 +126,9 @@ class AppUpdateManager @Inject constructor(
             }
             try {
                 val request = Request.Builder()
-                    .url("https://api.github.com/repos/legendjunior0/ForkWave/releases/latest")
+                    .url("https://api.github.com/repos/Clash-Projects/LastWave-native/releases/latest")
                     .header("Accept", "application/vnd.github.v3+json")
-                    .header("User-Agent", "ForkWave-Android")
+                    .header("User-Agent", "LastWave-Android")
                     .build()
 
                 val response = withContext(Dispatchers.IO) {
@@ -149,7 +149,7 @@ class AppUpdateManager @Inject constructor(
                 val body = response.body?.string().orEmpty()
                 val json = JSONObject(body)
                 val tagName = json.optString("tag_name", "")
-                val releaseUrl = json.optString("html_url", "https://github.com/legendjunior0/ForkWave/releases")
+                val releaseUrl = json.optString("html_url", "https://github.com/Clash-Projects/LastWave-native/releases")
                 val releaseNotes = json.optString("body", "")
                 val releaseTitle = json.optString("name", "")
                 val publishedAt = json.optString("published_at", "")
@@ -244,7 +244,7 @@ class AppUpdateManager @Inject constructor(
     /** The release page, for the dialog's GitHub button. */
     fun openReleasePage(context: Context) {
         val targetUrl = _updateInfo.value.releaseUrl.ifBlank {
-            "https://github.com/legendjunior0/ForkWave/releases"
+            "https://github.com/Clash-Projects/LastWave-native/releases"
         }
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -271,7 +271,7 @@ class AppUpdateManager @Inject constructor(
         if (fileName == null || url.isNullOrBlank() || digest == null) return openDownload(context)
         // Before Android 8 unknown sources is a global setting the installer prompt checks itself.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-            _updateInfo.update { it.copy(installError = "Allow ForkWave to install apps, then tap Update again") }
+            _updateInfo.update { it.copy(installError = "Allow LastWave to install apps, then tap Update again") }
             runCatching {
                 context.startActivity(
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
@@ -313,7 +313,7 @@ class AppUpdateManager @Inject constructor(
         dir.listFiles()?.forEach(File::delete)
         val partial = File(dir, "$fileName.part")
         val output = File(dir, fileName)
-        val request = Request.Builder().url(url).header("User-Agent", "ForkWave-Android").build()
+        val request = Request.Builder().url(url).header("User-Agent", "LastWave-Android").build()
         val call = okHttpClient.newCall(request).also { activeDownload = it }
         call.execute().use { response ->
             check(response.isSuccessful) { "HTTP ${response.code}" }
@@ -417,43 +417,12 @@ class AppUpdateManager @Inject constructor(
         } catch (_: Exception) { }
     }
 
-    fun isNewerVersion(remote: String, local: String): Boolean {
-        if (remote.isBlank() || local.isBlank()) return false
-        val cleanRemote = remote.removePrefix("v").removePrefix("V").substringBefore("-")
-        val cleanLocal = local.removePrefix("v").removePrefix("V").substringBefore("-")
-        if (cleanRemote == cleanLocal) return false
-
-        val rParts = cleanRemote.split(".").mapNotNull { it.toIntOrNull() }
-        val cParts = cleanLocal.split(".").mapNotNull { it.toIntOrNull() }
-
-        val maxLen = maxOf(rParts.size, cParts.size)
-        for (i in 0 until maxLen) {
-            val r = rParts.getOrElse(i) { 0 }
-            val c = cParts.getOrElse(i) { 0 }
-            if (r > c) return true
-            if (r < c) return false
-        }
-        return false
-    }
+    fun isNewerVersion(remote: String, local: String): Boolean = ReleaseChecks.isNewerVersion(remote, local)
 
     companion object {
         private const val MIN_FREE_SPACE_BYTES = 16L * 1024 * 1024
 
-        /** [digest] is GitHub's asset digest, "sha256:<64 hex>". Anything else never matches. */
-        fun digestMatches(file: File, digest: String): Boolean {
-            val expected = digest.takeIf { it.matches(Regex("sha256:[0-9a-fA-F]{64}")) }
-                ?.removePrefix("sha256:") ?: return false
-            val md = MessageDigest.getInstance("SHA-256")
-            file.inputStream().buffered().use { input ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    md.update(buffer, 0, count)
-                }
-            }
-            return md.digest().joinToString("") { "%02x".format(it) }.equals(expected, ignoreCase = true)
-        }
+        fun digestMatches(file: File, digest: String): Boolean = ReleaseChecks.digestMatches(file, digest)
 
         fun classifyAsset(name: String): ApkVariant {
             val lower = name.lowercase()
@@ -480,7 +449,8 @@ class AppUpdateManager @Inject constructor(
             val tvAssets = assets.filter { isTvAsset(it) && it.name.endsWith(".apk", true) && it.downloadUrl.isNotBlank() }
             // A TV update must never replace the remote UI with a phone APK (or vice versa).
             if (isTv) return tvAssets.firstOrNull()
-            val apkAssets = assets.filter { !isTvAsset(it) &&
+            // The watch app is another file in the same release and does not run on phones.
+            val apkAssets = assets.filter { !isTvAsset(it) && !it.name.contains("wear", ignoreCase = true) &&
                 it.name.endsWith(".apk", ignoreCase = true) && it.downloadUrl.isNotBlank() &&
                     (classifyAsset(it.name) == ApkVariant.VIVO_ORIGIN) == isVivoOrigin
             }
