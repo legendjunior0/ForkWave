@@ -246,7 +246,7 @@ android {
     val vivoOrigin = (project.findProperty("vivoOrigin") as? String)?.toBoolean() == true
 
     defaultConfig {
-        applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "com.lastwave.app"
+        applicationId = if (vivoOrigin) "com.tencent.qqmusic" else "legendjunior.forkwave"
         buildConfigField("boolean", "VIVO_ORIGIN", vivoOrigin.toString())
         buildConfigField("boolean", "ANDROID_TV", androidTv.toString())
         // Sentry project per app: the TV build reports to its own project. SENTRY_DSN overrides.
@@ -259,8 +259,8 @@ android {
         buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
         minSdk = (project.findProperty("minSdk") as? String)?.toIntOrNull() ?: if (androidTv) 28 else 29
         targetSdk = 35
-        versionCode = 45
-        versionName = "5.5.2"
+        versionCode = 51
+        versionName = "5.5.7-forkwave"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         (project.findProperty("targetAbis") as? String)?.let { prop ->
@@ -455,6 +455,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation(project(":core"))
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)
