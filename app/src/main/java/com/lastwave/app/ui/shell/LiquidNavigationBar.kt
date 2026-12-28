@@ -401,3 +401,29 @@ private fun Modifier.captureHeadroom(padding: Dp): Modifier = layout { measurabl
     val placeable = measurable.measure(Constraints.fixed(width + inset * 2, height + inset * 2))
     layout(width, height) { placeable.place(-inset, -inset) }
 }
+
+/** The collapsed bar: the same glass rail as a circle holding only the active tab's icon. */
+@Composable
+internal fun LiquidNavigationPill(
+    liquidState: LiquidState,
+    item: LiquidNavigationItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalIsDarkTheme.current
+    Box(
+        modifier.railShadow()
+            .background(MaterialTheme.colorScheme.surface, CircleShape)
+            .frostedNavigationGlass(liquidState, CircleShape, navigationRailTint(isDark))
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            item.icon,
+            contentDescription = item.label,
+            tint = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
